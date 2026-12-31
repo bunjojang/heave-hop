@@ -3,11 +3,12 @@ import { Sim, TYPES, ARENA } from '../sim.js';
 const DIFF = +(process.argv[3] ?? 1);
 function run(seed, goal, react) {
   const g = new Sim(seed, DIFF), dt = 1 / 60; let prev = {}, climb = { taken: [0, 0, 0], auto: 0 }, n = 0, tstart = 0, durs = [], mx = 0, mz = 0, held = true, hopT = 0, maxEn = 0;
-  while (!g.over && g.t < 600) {
-    if (g.offer) { g.raiseTower(); tstart = g.t; }
+  while (!g.over && g.t < 800) {
+    if (g.offer) { g.begin(); tstart = g.t; }
+    if (g.tower && g.tower !== g.seenT) { g.seenT = g.tower; tstart = g.t; }
     const p = g.p, i = { mx: 0, mz: 0, jump: false, held: true, slam: false }; n++;
-    const T = g.tower; if (T && T.pick === undefined) T.pick = goal === 4 ? (p.hp < 45 ? 0 : p.hp < 75 ? 1 : 2) : goal - 1;
-    const al = T && goal ? T.altars[T.pick] : null;
+    const T = g.tower; if (T && T.go === undefined) T.go = goal === 4 ? !T.stage || p.hp > g.s.maxHp * (T.stage === 2 ? 0.6 : 0.4) : T.stage < goal;
+    const al = T && goal && T.go ? T.altars[0] : null;
     if (al) {
       // 지금 높이에서 다음 단을 찾는다
       const path = T.steps.slice(0, al.after).concat([al]);
@@ -39,7 +40,7 @@ function run(seed, goal, react) {
       i.mx = mx; i.mz = mz;
     }
     g.step(dt, i); maxEn = Math.max(maxEn, g.en.length);
-    for (const e of g.ev) if (e.t === 'spring') g.lastY = e.y; else if (e.t === 'tower') climb.k = e.kind; else if (e.t === 'ouch' && (climb.where = climb.where || {}, climb.where[g.boss ? 'boss' : g.wave ? g.wave.k : 'calm'] = (climb.where[g.boss ? 'boss' : g.wave ? g.wave.k : 'calm'] || 0) + 1, true)) climb.ouch = (climb.ouch || 0) + 1; else if (e.t === 'card') { if (e.auto) { climb.auto++; (climb.fail = climb.fail || []).push(climb.k); } else { (climb.ok = climb.ok || []).push(climb.k); climb.taken[e.card.tier]++; durs.push(g.t - tstart); } }
+    for (const e of g.ev) if (e.t === 'spring') g.lastY = e.y; else if (e.t === 'tower') climb.k = e.kind; else if (e.t === 'fail') { climb.auto++; (climb.fail = climb.fail || []).push(climb.k); } else if (e.t === 'ouch' && (climb.where = climb.where || {}, climb.where[g.boss ? 'boss' : g.wave ? g.wave.k : 'calm'] = (climb.where[g.boss ? 'boss' : g.wave ? g.wave.k : 'calm'] || 0) + 1, true)) climb.ouch = (climb.ouch || 0) + 1; else if (e.t === 'card') { if (e.auto) { climb.auto++; (climb.fail = climb.fail || []).push(climb.k); } else { (climb.ok = climb.ok || []).push(climb.k); climb.taken[e.card.tier]++; durs.push(g.t - tstart); } }
     g.ev.length = 0; if (!isFinite(p.x + p.y + p.z + p.hp)) throw Error('NaN ' + seed);
   }
   return { over: g.over || 'time', t: g.t, level: g.level, kills: g.kills, ...climb, dur: durs, maxEn, bossLeft: g.boss ? g.boss.hp / g.boss.max : 1 };

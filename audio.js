@@ -22,6 +22,10 @@ export function sound(e) {
   else if (k === 'hole') tone(70, 200, 0.9, 0.2, 'sawtooth');
   else if (k === 'pair') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.4, 0.13, 'triangle', 0.25 + i * 0.08));
   else if (k === 'revive') { tone(120, 700, 0.6, 0.35, 'triangle'); hiss(0.6, 0.4, 2000); }
+  else if (k === 'fail' || k === 'eclipse') { tone(180, 40, 1.4, 0.4, 'sawtooth'); [0.3, 0.55, 1.4, 1.65].forEach(t => tone(62, 38, 0.18, 0.5, 'sine', t)); }
+  else if (k === 'howl') { tone(260, 620, 0.5, 0.2, 'sawtooth'); tone(620, 300, 0.8, 0.2, 'sawtooth', 0.45); }
+  else if (k === 'full' || k === 'midwin') [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.35, 0.14, 'triangle', 0.3 + i * 0.09));
+  else if (k === 'mid' || k === 'rage') [98, 92, 82].forEach((f, i) => tone(f, f * 0.95, 0.5, 0.25, 'sawtooth', i * 0.35));
   else if (k === 'wave') [294, 392, 294, 392].forEach((f, i) => tone(f, f, 0.16, 0.13, 'square', i * 0.13));
   else if (k === 'floodwarn') { [220, 185, 220, 185].forEach((f, i) => tone(f, f, 0.3, 0.14, 'sawtooth', i * 0.4)); } else if (k === 'flood') hiss(1.4, 0.35, 700);
   else if (k === 'dive') tone(900, 260, 0.16, 0.08, 'triangle');

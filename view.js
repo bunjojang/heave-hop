@@ -1,6 +1,6 @@
 // 화면: three.js 장면, 카메라, 효과, 겹쳐 그리는 글자
-import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, crescentParts, mineParts, droneParts, holeParts, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js?v=4';
-import { TYPES, ARENA, MIN_SLAM, slamRadius } from './sim.js?v=4';
+import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, fireParts, crescentParts, mineParts, droneParts, holeParts, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js?v=5';
+import { TYPES, ARENA, MIN_SLAM, slamRadius } from './sim.js?v=5';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D = new THREE.Object3D(), COL = new THREE.Color(), lerp = (a, b, k) => a + (b - a) * k;
 export const TIER_COLOR = ['#c9d9e0', '#ffc933', '#ff7fa8'];
@@ -39,9 +39,9 @@ export class View {
     // 하늘: 공기가 없는 검푸른 우주
     const sky = new THREE.SphereGeometry(400, 32, 24), c = [], p = sky.attributes.position, a = COL.clone().set('#3b4a8c'), b = COL.clone().set('#1c2454'), t = COL.clone().set('#090c22'), q = new THREE.Color();
     for (let i = 0; i < p.count; i++) { const h = p.getY(i) / 400; if (h < 0.22) q.copy(a).lerp(b, Math.max(0, h) / 0.22); else q.copy(b).lerp(t, Math.min(1, (h - 0.22) / 0.4)); c.push(q.r, q.g, q.b); }
-    sky.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); s.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+    sky.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); this.sky = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); s.add(this.sky);
     const st = []; for (let i = 0; i < 900; i++) { const y = 0.03 + Math.random() * 0.97, r = Math.sqrt(1 - y * y), k = Math.random() * 6.283; st.push(Math.cos(k) * r * 380, y * 380, Math.sin(k) * r * 380); }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(st, 3)); s.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 2, sizeAttenuation: false, fog: false })));
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(st, 3)); this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 2, sizeAttenuation: false, fog: false, transparent: true })); s.add(this.stars);
     // 멀리 보이는 지구
     const ep = [[blob(42, 42, 42, 1, 40), '#4aa5bd']]; for (const [x, y, z, r, k] of [[-14, 12, 37, 15, '#8fbf6b'], [12, -6, 39, 13, '#a9cc78'], [22, 20, 28, 10, '#8fbf6b'], [-22, -16, 30, 11, '#a9cc78'], [2, 33, 25, 10, '#f7f3ea']]) ep.push([blob(r, r * 0.7, 4.5), k, [x, y, z], [-y / 48, x / 42, 0], true]);
     const earth = new THREE.Mesh(merge(ep), toon({ fog: false })); earth.position.set(-80, 105, -260); earth.scale.setScalar(1.25); s.add(earth); this.earth = earth;
@@ -66,8 +66,8 @@ export class View {
   actors() {
     const s = this.scene;
     this.rab = rabbit(); this.rab.root.rotation.order = 'YXZ'; s.add(this.rab.root);
-    this.pool = {}; for (const k in ENEMY) this.pool[k] = new Pool(s, ENEMY[k](), k === 'boss' ? 1 : k === 'injeol' ? 12 : k === 'crow' ? 60 : 260, k === 'boss' ? 0.1 : 0.05);
-    this.gem = new Pool(s, gemParts(), 420, 0.04); this.healP = new Pool(s, healParts(), 30, 0.04); this.carrot = new Pool(s, carrotParts(), 60, 0.035); this.moon = new Pool(s, crescentParts(), 40, 0.05); this.mine = new Pool(s, mineParts(), 16, 0.04); this.drone = new Pool(s, droneParts(), 4, 0.04); this.holeP = new Pool(s, holeParts(), 6, 0.04); this.met = new Pool(s, meteorParts(), 30, 0.06); this.pest = new Pool(s, pestleParts(), 10, 0.04);
+    this.pool = {}; for (const k in ENEMY) this.pool[k] = new Pool(s, ENEMY[k](), k === 'boss' || k === 'final' ? 1 : k === 'injeol' ? 12 : k === 'crow' ? 60 : 260, k === 'boss' || k === 'final' ? 0.1 : 0.05);
+    this.gem = new Pool(s, gemParts(), 420, 0.04); this.healP = new Pool(s, healParts(), 30, 0.04); this.carrot = new Pool(s, carrotParts(), 60, 0.035); this.fire = new Pool(s, fireParts(), 90, 0.05); this.moon = new Pool(s, crescentParts(), 40, 0.05); this.mine = new Pool(s, mineParts(), 16, 0.04); this.drone = new Pool(s, droneParts(), 4, 0.04); this.holeP = new Pool(s, holeParts(), 6, 0.04); this.met = new Pool(s, meteorParts(), 30, 0.06); this.pest = new Pool(s, pestleParts(), 10, 0.04);
     this.bean = new Pool(s, [[blob(0.17, 0.17, 0.17, 1, 9), '#6b3f2a']], 160, 0.05); this.puff = new Pool(s, [[blob(1, 1, 1, 1, 8), '#eceffa']], 260, 0);
     const flat = (geo, col, op) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide })); geo.rotateX(-Math.PI / 2); return m; };
     this.flat = flat;
@@ -98,7 +98,7 @@ export class View {
     else if (e.t === 'jump2') { this.ring(e.x, e.y - 0.1, e.z, 1.3, '#ffffff', 0.25); this.squash = -0.6; this.shout(e, '차!', '#ffdf6b'); }
     else if (e.t === 'spring') { this.ring(e.x, e.y, e.z, 2, '#8ff0b4', 0.3); this.squash = -1; this.shout(e, '영~차!', '#b8f0c8'); }
     else if (e.t === 'hit') { if (this.nums.length < 70) this.nums.push({ x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + 0.3, z: e.z, s: Math.round(e.d), big: e.src === 'slam' ? 24 : 15, c: e.src === 'slam' ? '#ffdf6b' : e.src === 'vent' ? '#9ff0e0' : '#ffffff', t: 0, l: 0.6 }); }
-    else if (e.t === 'die') { this.dust(e.x, e.y + 0.4, e.z, e.type === 'boss' ? 60 : e.type === 'injeol' ? 24 : 4, e.type === 'boss' ? 12 : 4, e.type === 'boss' ? 1.2 : 0.3, 4); }
+    else if (e.t === 'die') { this.dust(e.x, e.y + 0.4, e.z, (e.type === 'boss' || e.type === 'final') ? 60 : e.type === 'injeol' ? 24 : 4, (e.type === 'boss' || e.type === 'final') ? 12 : 4, (e.type === 'boss' || e.type === 'final') ? 1.2 : 0.3, 4); }
     else if (e.t === 'boom') { this.dust(e.x, e.y, e.z, 9, 7, 0.5, 4); this.ring(e.x, 0, e.z, 3, '#ff9a4d', 0.3); }
     else if (e.t === 'beam') { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 30, 18, 1, true), new THREE.MeshBasicMaterial({ color: '#fff6c9', transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.position.set(e.x, 15, e.z); this.scene.add(m); this.fx.push({ m, t: 0, l: 0.35, f: k => { m.scale.set(1.7 * (1 - k), 1, 1.7 * (1 - k)); m.material.opacity = 0.85 * (1 - k); } }); this.ring(e.x, 0, e.z, 2.2, '#fff6c9', 0.3); }
     else if (e.t === 'stomp') { this.shake = Math.max(this.shake, 0.3); this.dust(e.x, 0, e.z, 18, 8, 0.5, 3); }
@@ -123,7 +123,7 @@ export class View {
       const dx = sim.tower.x - p.x, dz = sim.tower.z - p.z, d = Math.hypot(dx, dz);
       if (d > 3 && d < 13 && p.y > 0.5) { let q = Math.atan2(-dx, -dz) - this.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); this.yaw += q * Math.min(1, dt * 1.5); this.pitch = lerp(this.pitch, 0.3, Math.min(1, dt)); }
     }
-    this.flood(dt, sim); this.hero(dt, sim); this.platforms(dt, sim); this.crowd(sim); this.effects(dt, sim);
+    this.darkness(dt, sim); this.flood(dt, sim); this.hero(dt, sim); this.platforms(dt, sim); this.crowd(sim); this.effects(dt, sim);
     // 높은 데서 떨어질 때는 착지점이 보이게 고개를 숙인다
     const drop = this.fall && p.vy < 0 ? Math.min(0.6, Math.max(0, (p.y - this.fall.y - 3) * 0.05)) : 0; this.dip = lerp(this.dip || 0, drop, Math.min(1, dt * 7));
     // 카메라
@@ -139,6 +139,14 @@ export class View {
     this.slow = dt > 0.024 ? this.slow + 1 : Math.max(0, this.slow - 1); if (this.slow > 70 && this.ratio > 0.7) { this.ratio *= 0.8; this.slow = 0; this.resize(); }
   }
 
+  // 암흑: 토끼 둘레만 남기고 어둠이 심장 박동처럼 조였다 풀린다
+  darkness(dt, sim) {
+    const k = this.dk = lerp(this.dk || 0, sim.dark > 0 ? 1 : 0, Math.min(1, dt * (sim.dark > 0 ? 3 : 1.5))), f = this.scene.fog, camD = this.cam.position.distanceTo(V(sim.p.x, sim.p.y + 1, sim.p.z));
+    const beat = (Math.sin(this.time * 1.9) + 1) / 2; f.color.set('#2a3566').lerp(COL.set('#020208'), k);
+    f.near = lerp(50, camD - 3, k); f.far = lerp(190, camD + 5 + beat * 6, k ** 0.5);
+    this.sky.material.color.setScalar(1 - k * 0.99); this.stars.material.opacity = 1 - k; this.earth.visible = k < 0.6;
+    this.dark = k * (0.55 + (1 - beat) * 0.35);
+  }
   flood(dt, sim) {
     const f = sim.flood, goal = !f ? -0.6 : f.up ? 0.55 : -0.12 + Math.max(0, 4 - f.warn) * 0.05; this.soupY = lerp(this.soupY, goal, Math.min(1, dt * (f ? 3 : 1.6)));
     const on = this.soupY > -0.1; this.soup.visible = this.foam.visible = on; if (!on) return;
@@ -174,7 +182,7 @@ export class View {
       m.op = lerp(m.op ?? 1, o.off ? 0.13 : o.soon ? 0.6 + Math.sin(this.time * 28) * 0.35 : hide ? 0.28 : 1, Math.min(1, dt * (o.blink ? 24 : 10))); m.a.material.opacity = m.op; m.b.material.opacity = m.op; m.a.material.depthWrite = m.b.material.depthWrite = m.op > 0.9;
     }
     for (const [id, m] of this.plm) if (!seen.has(id)) { m.k -= dt * 3; m.position.y -= dt * 14; m.rotation.x += dt; m.scale.multiplyScalar(0.94); if (m.k < 0) { this.scene.remove(m); m.a.material.dispose(); m.b.material.dispose(); this.plm.delete(id); } }
-    this.altarFx.forEach((g, i) => { const a = sim.tower && sim.tower.altars[i]; g.visible = !!a; if (a) { g.position.set(a.x, a.y, a.z); g.children[1].material.opacity = 0.24 * Math.max(0, Math.min(1, (Math.hypot(a.x - c.x, a.z - c.z) - 10) / 14)); g.orb.rotation.set(this.time, this.time * 1.4, 0); g.orb.position.y = 1.5 + Math.sin(this.time * 3) * 0.15; } });
+    this.altarFx.forEach((g, i) => { const a = sim.tower && sim.tower.altars.find(q => q.tier === i); g.visible = !!a; if (a) { g.position.set(a.x, a.y, a.z); g.children[1].material.opacity = 0.24 * Math.max(0, Math.min(1, (Math.hypot(a.x - c.x, a.z - c.z) - 10) / 14)); g.orb.rotation.set(this.time, this.time * 1.4, 0); g.orb.position.y = 1.5 + Math.sin(this.time * 3) * 0.15; } });
   }
   crowd(sim) {
     const T = this.time, p = sim.p; let n = 0;
@@ -183,8 +191,8 @@ export class View {
     for (const e of sim.en) {
       const ry = e.mode === 'charge' ? Math.atan2(e.cx, e.cz) : Math.atan2(p.x - e.x, p.z - e.z), b = Math.min(1, e.born * 2.5), g = e.flash > 0 ? 3 : e.slow > 0 ? 0.62 : 1, a = T * (e.slow > 0 ? 0.5 : 1) * (e.type === 'song' ? 11 : 8) + e.ph, hop = Math.abs(Math.sin(a)), sq = 1 + (hop - 0.5) * 0.22;
       if (e.type === 'crow') this.pool.crow.put(e.x, e.y + Math.sin(a) * 0.15, e.z, ry, b, b * (1 + Math.sin(a * 2) * 0.35), b, g);
-      else if (e.type === 'boss' || e.type === 'injeol') {
-        const boss = e.type === 'boss', k = e.mode === 'wind' ? 1 - Math.max(0, e.act) / 0.9 : 0, st = Math.sin(T * 5 + e.ph) * (e.mode ? 0 : 0.05), y = k * (boss ? 1.6 : 1.1);
+      else if (e.type === 'boss' || e.type === 'final' || e.type === 'injeol') {
+        const boss = e.type !== 'injeol', k = e.mode === 'wind' ? 1 - Math.max(0, e.act) / 0.9 : 0, st = Math.sin(T * 5 + e.ph) * (e.mode ? 0 : 0.05), y = k * (boss ? 1.6 : 1.1);
         this.pool[e.type].put(e.x, y, e.z, ry, b * (1 - k * 0.06), b * (1 + k * 0.1), b * (1 - k * 0.06), g, e.mode === 'aim' ? -0.15 : e.mode === 'charge' ? 0.22 : 0, st);
         if (e.mode === 'wind' || e.mode === 'aim') { this.warn.visible = true; this.warn.position.set(e.x, 0.05, e.z); this.warn.scale.setScalar((boss ? 5.5 : 3.4) * (0.8 + Math.sin(T * 22) * 0.12)); }
       } else this.pool[e.type].put(e.x, hop * (e.type === 'garae' ? 0.12 : e.type === 'song' ? 0.7 : 0.35), e.z, ry, b / Math.sqrt(sq), b * sq, b / Math.sqrt(sq), g, 0, e.type === 'garae' ? Math.sin(a) * 0.12 : 0);
@@ -198,6 +206,7 @@ export class View {
     this.shadows.count = n; this.shadows.instanceMatrix.needsUpdate = true;
     this.ringM.forEach((m, i) => { const r = sim.rings[i]; m.visible = !!r; if (r) { m.position.set(r.x, 0.3, r.z); m.scale.set(r.r, 10, r.r); } });
     this.metM.forEach((g, i) => { const m = sim.meteors[i]; g.visible = !!m; if (m && m.mine) g.visible = false; if (m) { g.position.set(m.x, 0.06, m.z); g.scale.setScalar(2.7); g.a.scale.setScalar(1 - m.t / 1.4); } });
+    this.fire.start(); for (const f of sim.fires) { const k = Math.min(1, f.t * 2, (5 - f.t) * 5); this.fire.put(f.x, 0, f.z, f.x + T * 2, k, k * (0.8 + Math.sin(T * 13 + f.x * 3) * 0.25), k); } this.fire.end();
     this.moon.start(); for (const m of sim.moons) this.moon.put(m.x, m.y, m.z, T * 16, 1.25); this.moon.end();
     this.mine.start(); for (const m of sim.mines) this.mine.put(m.x, m.y, m.z, 0, 1 + Math.sin(T * 9) * 0.07); this.mine.end();
     this.drone.start(); for (let i = 0; i < sim.s.drone; i++) { const q = this.dronePos(sim, i); this.drone.put(q.x, q.y, q.z, T * 1.5 + i); } this.drone.end();
@@ -219,9 +228,10 @@ export class View {
     const g = this.g2, W = innerWidth, H = innerHeight; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); if (mode === 'title') return;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const put = (s, x, y, px, col, a = 1) => { g.globalAlpha = a; g.font = `${px}px Jua, sans-serif`; g.lineWidth = Math.max(3, px * 0.2); g.strokeStyle = '#191a30'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
+    if (this.dark > 0.02) { const q = this.proj(sim.p.x, sim.p.y + 1, sim.p.z), R = Math.max(W, H), h = g.createRadialGradient(q.x, q.y, R * 0.1, q.x, q.y, R * 0.55); h.addColorStop(0, 'rgba(2,2,8,0)'); h.addColorStop(1, `rgba(2,2,8,${this.dark})`); g.fillStyle = h; g.fillRect(0, 0, W, H); }
     for (const n of this.nums) { n.t += dt; const k = n.t / n.l, q = this.proj(n.x, n.y + k * 1.1, n.z); if (!q.back) put(n.s, q.x, q.y, n.big * (k < 0.15 ? 0.6 + k * 4 : 1.2 - 0.2 * k), n.c, k > 0.6 ? (1 - k) / 0.4 : 1); } this.nums = this.nums.filter(n => n.t < n.l);
     if (this.fall && mode === 'play') { const q = this.proj(sim.p.x, sim.p.y + 2.5, sim.p.z); put(`${Math.round(sim.slamNow(this.fall.h))}`, q.x + 46, q.y + 16, Math.min(34, 17 + this.fall.h * 0.7), '#ffdf6b'); }
-    if (sim.tower) sim.tower.altars.forEach((a, i) => {
+    if (sim.tower) sim.tower.altars.forEach(a => { const i = a.tier;
       const q = this.proj(a.x, a.y + 3, a.z), m = 60; let x = q.x, y = q.y; if (q.back) { x = W - x; y = H * 0.9; }
       const off = q.back || x < m || x > W - m || y < 96 || y > H - 60; x = Math.max(m, Math.min(W - m, x)); y = Math.max(96 + i * 0, Math.min(H - 60, y));
       put(a.card.name, x, y, off ? 15 : 20, TIER_COLOR[i]); if (off) put(q.y < 96 && !q.back ? '▲' : q.x < W / 2 !== q.back ? '◀' : '▶', x, y + 18, 13, TIER_COLOR[i]);

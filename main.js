@@ -1,8 +1,8 @@
 // 입력, 메뉴, 진행
-import { Sim, BOSS_AT, TOWER_TIME, WAVES, LEVELS, TOWERS } from './sim.js?v=4';
-import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=4';
-import { View } from './view.js?v=4';
-import { wake, mute, sound, music } from './audio.js?v=4';
+import { Sim, MID_AT, BOSS_AT, STAGE, WAVES, LEVELS, TOWERS } from './sim.js?v=5';
+import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=5';
+import { View } from './view.js?v=5';
+import { wake, mute, sound, music } from './audio.js?v=5';
 
 const $ = i => document.getElementById(i), canvas = $('game');
 let view;
@@ -13,7 +13,7 @@ let best = {}; try { best = JSON.parse(localStorage.getItem('moonbunny-best') ||
 if (best.t) best = { d1: best }; // 난이도가 없던 때의 기록
 let diff = [0, 1, 2].includes(best.pick) ? best.pick : 1;
 const fmt = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
-const showBest = () => { const b = best['d' + diff]; $('best').textContent = b ? `${LEVELS[diff].name} 최고 기록: ${b.win ? '승리 ' + fmt(b.win) : fmt(b.t) + ' 버팀'} · 가장 높은 쿵 ${b.h.toFixed(1)}m` : '';
+const showBest = () => { const b = best['e' + diff]; $('best').textContent = b ? `${LEVELS[diff].name} 최고 기록: ${b.win ? '승리 ' + fmt(b.win) : fmt(b.t) + ' 버팀'} · 가장 높은 쿵 ${b.h.toFixed(1)}m` : '';
   document.querySelectorAll('#diff input').forEach((e, i) => { e.checked = i === diff; }); };
 document.querySelectorAll('#diff input').forEach((e, i) => { e.onchange = () => { diff = i; best.pick = i; save(); showBest(); }; });
 function save() { try { localStorage.setItem('moonbunny-best', JSON.stringify(best)); } catch { /* 무시 */ } }
@@ -37,16 +37,16 @@ document.addEventListener('pointerlockchange', () => { const was = locked; locke
 
 function offer() {
   set('offer'); wait = 0.45;
-  const H = ['7m', '16m', '27m'];
-  $('cards').replaceChildren(...sim.offer.map((c, i) => { const d = document.createElement('li'); d.className = 't' + i; const a = (t, s, k) => { const e = document.createElement(t); e.textContent = s; if (k) e.className = k; d.append(e); }; a('span', `${TIERS[i]} · 높이 ${H[i]}`, 'h'); a('b', c.name); a('p', c.text); a('small', ALTAR_HEAL[i] ? `제단에 닿으면 체력 +${ALTAR_HEAL[i]}` : '체력 회복 없음'); const q = pairOf(c.id, sim.owned); if (q) { const o = q.a === c.id ? q.b : q.a, on = sim.owned[o]; a('span', on ? `짝 완성! ${q.name}: ${q.text}` : `짝: ${nameOf(o)}`, on ? 'pair on' : 'pair'); } return d; }));
+  const H = ['8m', '14m', '23m'];
+  $('cards').replaceChildren(...sim.offer.map((c, i) => { const d = document.createElement('li'); d.className = 't' + i; const a = (t, s, k) => { const e = document.createElement(t); e.textContent = s; if (k) e.className = k; d.append(e); }; a('span', `${i + 1}번째 탑 · ${TIERS[i]} ${H[i]}`, 'h'); a('b', c.name); a('p', c.text); a('small', i ? `${TIERS[i - 1]}을 먹고 쿵 하면 열림` : '못 먹으면 암흑'); const q = pairOf(c.id, sim.owned); if (q) { const o = q.a === c.id ? q.b : q.a, on = sim.owned[o]; a('span', on ? `짝 완성! ${q.name}: ${q.text}` : `짝: ${nameOf(o)}`, on ? 'pair on' : 'pair'); } return d; }));
 }
-function go() { if (mode !== 'offer' || wait > 0) return; sim.raiseTower(); sim.p.inv = Math.max(sim.p.inv, 1); resume(); }
+function go() { if (mode !== 'offer' || wait > 0) return; sim.begin(); sim.p.inv = Math.max(sim.p.inv, 1); resume(); }
 function finish() {
   const win = sim.over === 'win'; document.exitPointerLock && locked && document.exitPointerLock(); locked = false;
-  const b = best['d' + diff] || {}; best['d' + diff] = { t: Math.max(b.t || 0, sim.t), h: Math.max(b.h || 0, sim.best), win: win ? Math.min(b.win || 1e9, sim.t) : b.win }; save();
-  $('endT').textContent = win ? '절구 대왕을 찧었다!' : '달먼지에 파묻혔다';
+  const b = best['e' + diff] || {}; best['e' + diff] = { t: Math.max(b.t || 0, sim.t), h: Math.max(b.h || 0, sim.best), win: win ? Math.min(b.win || 1e9, sim.t) : b.win }; save();
+  $('endT').textContent = win ? '불개를 쫓아냈다!' : sim.boss ? '불개가 달을 삼켰다' : '달먼지에 파묻혔다';
   $('endS').textContent = `${LEVELS[diff].name} · ${fmt(sim.t)} · ${sim.kills}마리 · 레벨 ${sim.level} · 가장 높은 쿵 ${sim.best.toFixed(1)}m`;
-  $('endH').textContent = win ? '' : sim.best < 8 ? '더 높은 데서 떨어질수록 쿵이 세집니다. 분출구나 월석 발판에서 떨어져 보세요.' : '체력이 낮을 때는 은 제단이 안전합니다. 닿으면 체력 30이 찹니다.';
+  $('endH').textContent = win ? '' : sim.best < 8 ? '더 높은 데서 떨어질수록 쿵이 세집니다. 분출구나 월석 발판에서 떨어져 보세요.' : sim.boss ? '불개가 덮친 자리는 불타니 발판 위로 피하고, 멈췄을 때 머리로 떨어져 보세요.' : '은에서 멈추면 불개를 이기기 어렵습니다. 쿵 한 뒤 금, 오색까지 이어서 올라 보세요.';
   showBest(); set('end');
 }
 
@@ -102,13 +102,16 @@ const put = (id, v, f) => { if (last[id] !== v) { last[id] = v; f($(id), v); } }
 function hud() {
   const p = sim.p, s = sim.s, T = sim.tower, w = (e, v) => { e.style.width = v + '%'; }, t = (e, v) => { e.textContent = v; };
   put('hp', Math.round(p.hp / s.maxHp * 100), w); put('hpN', `${Math.ceil(p.hp)} / ${Math.round(s.maxHp)}`, t); put('xp', Math.min(100, Math.round(sim.xp / sim.need * 100)), w); put('lv', '레벨 ' + sim.level, t);
-  put('time', sim.boss ? '절구 대왕' : fmt(Math.max(0, BOSS_AT - sim.t)), t); put('sub', sim.boss ? sim.flood ? '은하수 밀물! 발판 위로' : '머리 위에서 쿵!' : sim.wave ? WAVES[sim.wave.k].name : sim.t < 22 ? '대왕이 올 때까지' : '숨 고르기', t);
-  put('bossBar', !sim.boss, (e, v) => { e.hidden = v; }); if (sim.boss) put('bhp', Math.max(0, Math.round(sim.boss.hp / sim.boss.max * 100)), w);
-  put('tower', !T, (e, v) => { e.hidden = v; }); if (T) { put('tl', Math.round(T.left / TOWER_TIME * 100), w); put('list', T.altars.map(a => a.card.id).join(), e => { e.replaceChildren(...T.altars.slice().reverse().map(a => { const li = document.createElement('li'); li.className = 't' + a.tier; const b = document.createElement('b'), q = document.createElement('span'); b.textContent = a.card.name; q.textContent = a.card.text; li.append(b, q); return li; })); }); }
+  const mid = sim.mid && !sim.mid.dead, B = sim.boss || (mid ? sim.mid : null);
+  put('time', sim.boss ? '불개' : mid ? '절구 대왕' : fmt(Math.max(0, BOSS_AT - sim.t)), t);
+  put('sub', sim.dark > 0 && !B ? `암흑 ${Math.ceil(sim.dark)}초` : sim.flood ? '은하수 밀물! 발판 위로' : sim.boss ? '머리 위에서 쿵!' : (sim.active || []).map(w => WAVES[w.k].name).join(' + ') || (mid ? '머리 위에서 쿵!' : '불개가 올 때까지'), t);
+  put('bossBar', !B, (e, v) => { e.hidden = v; }); if (B) put('bhp', Math.max(0, Math.round(B.hp / B.max * 100)), w);
+  const C = sim.chain; put('tower', !C, (e, v) => { e.hidden = v; });
+  if (C) { put('tl', T ? Math.round(T.left / T.time * 100) : 100, w); put('list', C.cards.map(c => c.id).join() + C.stage, e => { e.replaceChildren(...C.cards.map((c, i) => { const li = document.createElement('li'); li.className = 't' + i + (i < C.stage ? ' done' : i > C.stage ? ' lock' : ''); const b = document.createElement('b'), q = document.createElement('span'); b.textContent = c.name; q.textContent = i < C.stage ? '먹음' : i > C.stage ? `${TIERS[i - 1]}을 먹으면 열림` : c.text; li.append(b, q); return li; }).reverse()); }); }
 }
 function got(e) {
   const o = $('own'); o.replaceChildren(...Object.entries(sim.owned).map(([id, n]) => { const li = document.createElement('li'), c = cardById[id]; li.className = 't' + (c ? c.tier : 2); li.textContent = (c ? c.name : '떡 한 접시') + (n > 1 ? ' ×' + n : ''); return li; }));
-  say(`${e.card.name}: ${e.card.text}`, e.auto ? '시간이 다 되어 은 카드를 받았다' : '');
+  say(`${e.card.name}: ${e.card.text}`, sim.chain && sim.chain.stage < 3 ? '쿵 하면 다음 탑이 솟는다' : '');
 }
 const TIP2 = { spiral: '', sway: '비행접시가 크게 오간다', blink: '하늘색 조각은 번갈아 사라진다', spring: '초록 버섯을 밟으면 높이 튄다', ice: '발판이 미끄럽다. 미리 멈추기', lift: '발판이 오르내린다. 올라올 때 타기', spin: '탑 전체가 천천히 돈다' };
 let sayT = 0; function say(a, b = '') { $('sayA').textContent = a; $('sayB').textContent = b; $('say').classList.add('on'); sayT = 3.4; }
@@ -127,7 +130,7 @@ function frame(now) {
     if (tip < TIPS.length && sim.t > TIPS[tip][0]) say(TIPS[tip++][1]);
     if (sim.offer) offer(); else if (sim.over) { wait = 0.8; finish(); }
   }
-  for (const e of sim.ev) { view.event(e); sound(e); if (e.t === 'slam' && e.h > 5) stop = Math.min(0.1, 0.03 + e.h * 0.003); if (e.t === 'ouch') { sim.lastOuch = true; $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); } if (e.t === 'card') got(e); if (e.t === 'pair') say(`짝 완성: ${e.pair.name}`, e.pair.text); if (e.t === 'wave') say(WAVES[e.k].name, WAVES[e.k].hint); if (e.t === 'calm') say('숨 고르기', '별조각을 줍고 자리를 잡기'); if (e.t === 'floodwarn' && sim.boss) say('은하수 밀물', '땅이 잠긴다! 발판으로'); if (e.t === 'tower') say(TOWERS[e.kind], TIP2[e.kind]); if (e.t === 'boss') say('절구 대왕이 나타났다', '자동 무기는 35%만 통한다. 높은 데서 머리로 떨어지기'); if (e.t === 'land' || e.t === 'slam') sim.lastOuch = sim.lastOuch && sim.p.inv > 0.5; }
+  for (const e of sim.ev) { view.event(e); sound(e); if (e.t === 'slam' && e.h > 5) stop = Math.min(0.1, 0.03 + e.h * 0.003); if (e.t === 'ouch') { sim.lastOuch = true; $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); } if (e.t === 'card') got(e); if (e.t === 'pair') say(`짝 완성: ${e.pair.name}`, e.pair.text); if (e.t === 'wave') say(WAVES[e.k].name, WAVES[e.k].hint); if (e.t === 'calm') say('숨 고르기', '별조각을 줍고 자리를 잡기'); if (e.t === 'floodwarn' && !sim.wave) say('은하수 밀물', '땅이 잠긴다! 발판으로'); if (e.t === 'tower') say(`${TIERS[e.stage]} · ${TOWERS[e.kind]}`, TIP2[e.kind]); if (e.t === 'mid') say('절구 대왕이 나타났다', '자동 무기는 35%만 통한다. 높은 데서 머리로 떨어지기'); if (e.t === 'midwin') say('절구 대왕을 찧었다!', '불개가 오기 전에 더 강해지기'); if (e.t === 'boss') say('불개가 달을 물러 왔다', '쫓아내면 승리. 덮친 자리는 불타오른다'); if (e.t === 'eclipse') say('월식!', '불개가 달을 물었다. 잠시 앞이 보이지 않는다'); if (e.t === 'rage') say('개기월식', '불개가 날뛴다. 빨리 끝내야 한다'); if (e.t === 'fail') say('암흑', '아이템을 하나도 먹지 못했다'); if (e.t === 'skip') say('탑이 가라앉았다', '먹은 것은 그대로. 다음 레벨에 은부터 다시'); if (e.t === 'full') say('세 개 모두 먹었다!', ''); if (e.t === 'land' || e.t === 'slam') sim.lastOuch = sim.lastOuch && sim.p.inv > 0.5; }
   sim.ev.length = 0;
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on');
   if (mode === 'play') music(!!sim.boss || sim.en.length > 70);

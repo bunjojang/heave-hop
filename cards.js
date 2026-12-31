@@ -1,8 +1,7 @@
 // 카드 데이터. 수치를 바꾸면 설명 문구도 같이 고칠 것.
 // tier 0 = 은(낮은 제단), 1 = 금(중간), 2 = 오색(꼭대기). max = 한 판에 가질 수 있는 장수
 export const TIERS = ['은', '금', '오색'];
-// 낮은 제단일수록 체력을 더 채워 준다. 늘 꼭대기만 가는 게 정답이 되지 않게
-export const ALTAR_HEAL = [30, 12, 0];
+export const ALTAR_HEAL = [12, 12, 12];
 export const CARDS = [
   // 은
   { id: 'bean', tier: 0, max: 4, name: '콩 한 줌', text: '콩알탄을 한 번에 1발 더 쏜다', on: s => { s.bean += 1; } },
