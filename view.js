@@ -1,6 +1,6 @@
 // 화면: three.js 장면, 카메라, 효과, 겹쳐 그리는 글자
-import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, fireParts, crescentParts, mineParts, droneParts, holeParts, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js?v=6';
-import { TYPES, ARENA, MIN_SLAM, slamRadius } from './sim.js?v=6';
+import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, fireParts, crescentParts, mineParts, droneParts, holeParts, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js?v=7';
+import { TYPES, ARENA, MIN_SLAM, slamRadius } from './sim.js?v=7';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D = new THREE.Object3D(), COL = new THREE.Color(), lerp = (a, b, k) => a + (b - a) * k;
 export const TIER_COLOR = ['#c9d9e0', '#ffc933', '#ff7fa8'];

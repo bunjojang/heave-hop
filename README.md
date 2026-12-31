@@ -46,6 +46,7 @@ npx serve
 |---|---|
 | `sim.js` | 게임 규칙 전부. 화면과 분리되어 있다 |
 | `cards.js` | 카드 35장과 짝 8가지 |
+| `titles.js` | 칭호 19개와 조건 |
 | `view.js`, `models.js` | three.js 화면과 코드로 만든 모형 |
 | `main.js`, `audio.js` | 입력·메뉴, 즉석에서 만드는 소리 |
 | `src/bot.mjs` | 난이도 확인용 봇. `node src/bot.mjs 판수 난이도(0~2)` |

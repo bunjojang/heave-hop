@@ -18,21 +18,22 @@ button{font-size:22px;min-height:52px;padding:8px 28px;border:3px solid var(--in
 
 <style>
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;overflow-y:auto;padding:clamp(16px,4vw,56px)}
-#title{justify-content:center;align-items:flex-start;gap:14px}
+#title{justify-content:safe center;align-items:flex-start;gap:14px}
 h1{margin:0;font-size:clamp(58px,12vw,132px);line-height:.95;color:#fff;-webkit-text-stroke:clamp(8px,1.4vw,14px) var(--ink);paint-order:stroke fill}
 #title .lead{max-width:460px;font-size:18px;background:var(--paper);border:3px solid var(--ink);border-radius:16px;padding:12px 16px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin-top:8px;font-size:15px}.keys b{font-size:16px;color:var(--teal)}
 .fing{display:none}.touch .fing{display:grid}.touch .mouse{display:none}
 #diff{border:0;margin:0;padding:0;display:flex;gap:8px}#diff legend{position:absolute;width:1px;height:1px;overflow:hidden}#diff input{position:absolute;opacity:0}#diff span{display:block;min-width:92px;padding:5px 14px;text-align:center;font-size:13px;background:var(--paper);border:3px solid var(--ink);border-radius:14px;cursor:pointer}#diff b{display:block;font-size:19px;line-height:1.2}#diff input:checked+span{background:var(--t1)}#diff input:focus-visible+span{outline:4px solid #fff}
 .go{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}.cam{display:flex;align-items:center;color:#fff;font:17px Jua,sans-serif}.cam span{margin-right:10px;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill}.cam button{box-shadow:none;min-height:44px;font-size:17px;padding:4px 16px;background:var(--paper);color:var(--ink);border-radius:12px 0 0 12px}.cam button:last-child{border-radius:0 12px 12px 0;margin-left:-3px}.cam button[aria-pressed=true]{background:var(--t1)}.cam button:active{transform:none;box-shadow:none}
+#best{margin:0}#best:empty{display:none}body:not([data-mode=play]) #say{display:none}.wear{margin:0;font:20px Jua,sans-serif;color:var(--ink);background:var(--t1);border:3px solid var(--ink);border-radius:10px;padding:2px 16px}.wear:empty{display:none}
 #best{color:#fff;font-size:15px;text-shadow:0 0 4px var(--ink),0 0 4px var(--ink)}
 </style>
-<section id="title" class="screen" hidden><h1>영~차</h1>
+<section id="title" class="screen" hidden><div class="go"><h1>영~차</h1><p id="wear" class="wear" hidden></p></div>
 <div class="lead"><p>달에서는 높이 뜁니다. 영~차 뛰어올라 떨어지면서 몰려오는 녀석들을 찧으세요. 8분 뒤 달을 물러 오는 불개를 쫓아내면 승리입니다.</p>
 <div class="keys mouse"><b>WASD</b><span>이동</span><b>Space</b><span>점프, 공중에서 한 번 더</span><b>클릭 · F</b><span>공중에서 쿵 내리찍기</span><b>마우스 · ←→</b><span>둘러보기</span><b>P · M</b><span>멈춤 · 소리</span></div>
 <div class="keys fing"><b>왼쪽 화면</b><span>조이스틱으로 이동</span><b>점프</b><span>공중에서 한 번 더</span><b>쿵</b><span>공중에서 내리찍기</span><b>오른쪽 끌기</b><span>둘러보기 (자동 시점에서도 됩니다)</span></div></div>
 <fieldset id="diff"><legend>난이도</legend><label><input type="radio" name="d" id="d0"><span><b>마실</b>느긋하게</span></label><label><input type="radio" name="d" id="d1"><span><b>장날</b>보통</span></label><label><input type="radio" name="d" id="d2"><span><b>잔칫날</b>정신없이</span></label></fieldset>
-<div class="go"><button id="bStart">시작하기</button><div class="cam"><span>시점</span><button type="button" data-v="auto" aria-pressed="false">자동</button><button type="button" data-v="hand" aria-pressed="false">직접</button></div></div><p id="best"></p></section>
+<div class="go"><button id="bStart">시작하기</button><button id="bTitles" class="q">칭호</button><div class="cam"><span>시점</span><button type="button" data-v="auto" aria-pressed="false">자동</button><button type="button" data-v="hand" aria-pressed="false">직접</button></div></div><p id="best"></p></section>
 
 <style>
 #hud{position:fixed;inset:0;pointer-events:none;padding:12px;color:#fff}[data-mode=title] #hud{display:none}
@@ -68,12 +69,14 @@ h2{margin:0;font-size:clamp(32px,6vw,52px);line-height:1.05}.dim p{max-width:520
 #cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:min(860px,100%);align-items:end}
 #cards li{color:var(--ink);border:4px solid var(--ink);border-radius:20px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:4px}#cards .t0{min-height:190px}#cards .t1{min-height:235px}#cards .t2{min-height:285px}
 #cards b{font-size:26px;line-height:1.1}#cards .h{font-size:15px;font-weight:600}#cards .pair{font-size:14px;line-height:1.35;border-top:2px dashed var(--ink);padding-top:4px;margin-top:4px}#cards .pair.on{font-weight:600;background:var(--ink);color:#fff;border:0;border-radius:8px;padding:4px 8px}#cards small{font-size:14px;margin-top:auto;font-weight:600}
+#tCount{color:var(--t1)}#tList{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;width:min(940px,100%)}#tList button{width:100%;height:100%;display:block;text-align:left;padding:8px 14px;background:var(--paper);color:var(--ink);box-shadow:none;border-radius:14px}#tList b{display:block;font-size:20px;line-height:1.25}#tList span,#newT span{font:14px/1.4 "IBM Plex Sans KR",sans-serif;display:block}#tList button:disabled{background:#4a4f78;color:#dfe3f5;cursor:default}#tList button[aria-pressed=true]{background:var(--t1)}#newBox>b{font-size:20px;color:var(--t1)}#newT{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}#newT li{background:var(--t1);color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:6px 16px}#newT b{font-size:20px}
 @media(max-width:600px){#cards{grid-template-columns:1fr;gap:8px}#cards li{min-height:0!important;padding:8px 14px}#cards .t2{order:-2}#cards .t1{order:-1}#cards b{font-size:21px}}
 @media(max-height:480px){.dim{gap:8px;padding:10px 16px}h2{font-size:26px}#cards li{min-height:0!important;padding:8px 12px}#cards b{font-size:19px}#cards p{font-size:14px}#cards .h,#cards small,#cards .pair{font-size:13px}#title .lead{font-size:14px;padding:6px 12px}.keys{margin-top:4px;font-size:13px;line-height:1.4}.keys b{font-size:14px}h1{font-size:44px;-webkit-text-stroke-width:7px}#title{gap:7px;padding:10px 24px}#bStart{min-height:46px;font-size:20px}#own{max-height:49px;overflow:hidden}#own li{font-size:12px;padding:0 6px}}
 </style>
 <section id="offer" class="screen dim" hidden><h2>탑이 솟는다</h2><p>아래부터 차례로. 먹으면 발판이 사라지고, 쿵 하면 다음 탑이 솟습니다. 하나도 못 먹으면 앞이 안 보이는 암흑에 걸립니다.</p><ul id="cards"></ul><button id="bGo">오르러 가기 <span class="mouse">(Space)</span></button></section>
 <section id="pause" class="screen dim" hidden><h2>멈춤</h2><button id="bResume">이어서 하기</button><div class="cam"><span>시점</span><button type="button" data-v="auto" aria-pressed="false">자동</button><button type="button" data-v="hand" aria-pressed="false">직접</button></div><button id="mute" class="q">소리 끄기 (M)</button><button id="bQuit" class="q">처음 화면으로</button></section>
-<section id="end" class="screen dim" hidden><h2 id="endT"></h2><p id="endS" class="j" style="font-size:20px"></p><p id="endH"></p><button id="bAgain">다시 하기</button></section>
+<section id="titles" class="screen dim" hidden><h2>칭호 <span id="tCount"></span></h2><p>얻은 칭호를 누르면 이름표로 답니다. 기록은 이 기기에만 저장됩니다.</p><ul id="tList"></ul><button id="bBack">돌아가기</button></section>
+<section id="end" class="screen dim" hidden><p id="endW" class="wear"></p><h2 id="endT"></h2><p id="endS" class="j" style="font-size:20px"></p><p id="endH"></p><div id="newBox" hidden><b>새 칭호</b><ul id="newT"></ul></div><button id="bAgain">다시 하기</button></section>
 <script>addEventListener('error',e=>{const l=document.getElementById('load');if(!l.hidden&&!/WebGL/.test(l.textContent))l.textContent='게임을 불러오지 못했습니다. 새로고침해 주세요. ('+(e.message||'파일 없음')+')'},true)</script>
-<script type="module" src="./main.js?v=6"></script>
+<script type="module" src="./main.js?v=7"></script>
 </body></html>

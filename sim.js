@@ -1,5 +1,5 @@
 // 게임 규칙 전부. 화면(three.js)과 분리되어 있어 node에서 봇으로 돌릴 수 있다.
-import { rollOffer, ALTAR_HEAL, PAIRS } from './cards.js?v=6';
+import { rollOffer, ALTAR_HEAL, PAIRS } from './cards.js?v=7';
 
 export const ARENA = 56, GRAV = 18, JUMP_V = 10.4, AIR_V = 9.2, MID_AT = 255, BOSS_AT = 500, RAGE = 110;
 // 탑이 끝나고 다음 레벨업까지 최소 간격(초). 한 판에 4~5번
@@ -43,7 +43,8 @@ const hyp = Math.hypot;
 
 export class Sim {
   constructor(seed = Date.now(), diff = 1) {
-    this.diff = LEVELS[diff];
+    this.diff = LEVELS[diff]; this.level3 = diff === 2;
+    this.st = { ouch: 0, slamMax: 0, head: 0, headMax: 0, vents: 0, fails: 0, revived: 0, full: 0, climbed: false }; // 칭호용 기록
     this.rnd = rng(seed);
     this.t = 0; this.kills = 0; this.best = 0; this.over = null; this.ev = [];
     this.s = { speed: 9, airJumps: 1, maxHp: 100, magnet: 4, atk: 1, rate: 1, slamD: 1, slamR: 1, after: 0, leech: 0, burst: 0, airAtk: 1, bean: 1, pierce: 0, pestle: 0, beam: 0, carrot: 0,
@@ -124,15 +125,15 @@ export class Sim {
   towerStep(dt) {
     const p = this.p, T = this.tower, c = this.chain; this.dark = Math.max(0, this.dark - dt); this.rest -= dt;
     if (T) {
-      T.left -= dt; if (p.plat && p.plat.tower) T.touched = true;
+      T.left -= dt; if (p.plat && p.plat.tower) T.touched = this.st.climbed = true;
       const a = T.altars[0];
       if (hyp(a.x - p.x, a.z - p.z) < 1.7 && p.y > a.y - 0.6 && p.y < a.y + 2.4) {
         this.take(a.card, false); this.dropTower(); p.inv = Math.max(p.inv, 1);
-        if (++c.stage < 3) { c.wait = 0.35; c.age = 0; } else { this.chain = null; this.rest = GAP; this.ev.push({ t: 'full' }); }
+        if (++c.stage < 3) { c.wait = 0.35; c.age = 0; } else { this.chain = null; this.rest = GAP; this.st.full++; this.ev.push({ t: 'full' }); }
       } else if (T.left <= 0 || (T.stage && !T.touched && T.left < T.time - 10)) {
         // 하나도 못 먹었을 때만 암흑. 은이라도 먹었으면 벌은 없다(은만으로는 불개를 못 이기니 멈추는 것 자체가 손해)
         const bad = !T.stage; this.dropTower(); this.chain = null; this.rest = GAP;
-        if (bad) { this.dark = STAGE[T.stage].dark; this.ev.push({ t: 'fail', stage: T.stage }); } else this.ev.push({ t: 'skip' });
+        if (bad) { this.st.fails++; this.dark = STAGE[T.stage].dark; this.ev.push({ t: 'fail', stage: T.stage }); } else this.ev.push({ t: 'skip' });
       }
     } else if (c) {
       c.age += dt; if (p.on) c.wait -= dt; if (c.wait <= 0 || c.age > 5) this.raiseTower();
@@ -179,7 +180,7 @@ export class Sim {
       const c = this.t + v.ph; v.k = c % 6; v.up = v.k < 0.6; v.soon = v.k > 4.7;
       if (!v.up || (this.flood && this.flood.up)) continue;
       if (v.n !== Math.floor(c / 6)) { v.n = Math.floor(c / 6); this.ev.push({ t: 'vent', x: v.x, z: v.z }); for (const e of this.en) if (e.y < 2 && hyp(e.x - v.x, e.z - v.z) < 2.2 + TYPES[e.type].r) this.hurt(e, 40 + this.t * 0.4, 'vent'); }
-      if (p.y < 2.5 && p.vy < 8 && hyp(p.x - v.x, p.z - v.z) < 2.1) { this.launch(18); this.ev.push({ t: 'spring', x: p.x, y: p.y, z: p.z }); }
+      if (p.y < 2.5 && p.vy < 8 && hyp(p.x - v.x, p.z - v.z) < 2.1) { this.launch(18); this.st.vents++; this.ev.push({ t: 'spring', x: p.x, y: p.y, z: p.z }); }
     }
     for (const m of this.meteors) {
       m.t -= dt; if (m.t > 0) continue;
@@ -252,13 +253,13 @@ export class Sim {
           if (y0 >= T.h - 0.1 && p.y < T.h && hyp(e.x - p.x, e.z - p.z) < T.r + 0.5) {
             const h = p.peak - T.h; p.y = T.h;
             if (h > 0.8) this.slam(Math.max(h, MIN_SLAM), T.h, e);
-            this.launch(11.7); p.inv = Math.max(p.inv, 0.5); return;
+            this.launch(11.7); this.st.headMax = Math.max(this.st.headMax, ++this.st.head); p.inv = Math.max(p.inv, 0.5); return;
           }
         }
         const f = this.surfaceBelow(p.x, p.z, y0);
         if (p.y <= f.y && f.plat && f.plat.spring) { p.y = f.y; this.launch(15); this.ev.push({ t: 'spring', x: p.x, y: p.y, z: p.z }); return; }
         if (p.y <= f.y) {
-          const h = p.peak - f.y; p.y = f.y; p.vy = 0; p.on = true; p.plat = f.plat; p.air = 0;
+          const h = p.peak - f.y; p.y = f.y; p.vy = 0; p.on = true; p.plat = f.plat; this.st.head = 0; p.air = 0;
           if (h >= MIN_SLAM || (p.dive && h > 1)) { this.slam(h, f.y); if (this.s.bounce && h >= 5 && !(f.plat && f.plat.tower)) { this.launch(Math.sqrt(2 * GRAV * h * this.s.bounce)); return; } } else this.ev.push({ t: 'land', x: p.x, y: p.y, z: p.z });
           p.dive = false; p.peak = p.y;
         }
@@ -280,6 +281,7 @@ export class Sim {
         this.hurt(e, d * mul * head2, 'slam');
         if (s.frost && main) e.slow = s.frost; if (e.dead) n++; else if (!KING[e.type]) { const kb = (e.type === 'injeol' ? 4 : 13) * mul; e.kx = (e.x - x) / (dd || 1) * kb; e.kz = (e.z - z) / (dd || 1) * kb; }
       }
+      if (main) this.st.slamMax = Math.max(this.st.slamMax, n);
       if (n && s.leech) p.hp = Math.min(s.maxHp, p.hp + n * s.leech);
       if (main) for (const g of this.gems) if (hyp(g.x - x, g.z - z) < r * 1.6 + 1) g.pull = true;
     };
@@ -319,11 +321,11 @@ export class Sim {
   }
   hitPlayer(d, x, z) {
     const p = this.p; if (p.inv > 0 || this.over) return;
-    d *= this.diff.dmg * this.s.guard; p.hp -= d;
+    d *= this.diff.dmg * this.s.guard; p.hp -= d; this.st.ouch++;
     if (this.s.thorn) { this.ev.push({ t: 'gust', x: p.x, y: p.y, z: p.z, r: 5 }); for (const e of this.en) if (hyp(e.x - p.x, e.z - p.z) < 5 + TYPES[e.type].r && Math.abs(e.y - p.y) < 4) this.hurt(e, this.s.thorn * this.s.atk, 'vent'); } p.inv = 0.7; this.ev.push({ t: 'ouch', x: p.x, y: p.y, z: p.z, d });
     const l = hyp(p.x - x, p.z - z) || 1; p.vx += (p.x - x) / l * 7; p.vz += (p.z - z) / l * 7;
     if (p.hp <= 0 && this.s.revive > 0) {
-      this.s.revive--; p.hp = this.s.maxHp; this.launch(15); p.inv = 2.5; this.ev.push({ t: 'revive', x: p.x, y: p.y, z: p.z, r: 10, h: 12 });
+      this.s.revive--; this.st.revived++; p.hp = this.s.maxHp; this.launch(15); p.inv = 2.5; this.ev.push({ t: 'revive', x: p.x, y: p.y, z: p.z, r: 10, h: 12 });
       for (const e of this.en) { const q = hyp(e.x - p.x, e.z - p.z); if (q < 10) { this.hurt(e, 250, 'slam'); if (!KING[e.type]) { e.kx = (e.x - p.x) / (q || 1) * 20; e.kz = (e.z - p.z) / (q || 1) * 20; } } }
       return;
     }

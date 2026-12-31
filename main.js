@@ -1,8 +1,9 @@
 // 입력, 메뉴, 진행
-import { Sim, MID_AT, BOSS_AT, STAGE, WAVES, LEVELS, TOWERS } from './sim.js?v=6';
-import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=6';
-import { View } from './view.js?v=6';
-import { wake, mute, sound, music } from './audio.js?v=6';
+import { Sim, MID_AT, BOSS_AT, STAGE, WAVES, LEVELS, TOWERS } from './sim.js?v=7';
+import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=7';
+import { TITLES, titleById, award } from './titles.js?v=7';
+import { View } from './view.js?v=7';
+import { wake, mute, sound, music } from './audio.js?v=7';
 
 const $ = i => document.getElementById(i), canvas = $('game');
 let view;
@@ -19,7 +20,7 @@ document.querySelectorAll('#diff input').forEach((e, i) => { e.onchange = () => 
 function save() { try { localStorage.setItem('moonbunny-best', JSON.stringify(best)); } catch { /* 무시 */ } }
 showBest();
 
-function set(m) { mode = m; document.body.dataset.mode = m; for (const id of ['title', 'offer', 'pause', 'end']) $(id).hidden = id !== m; tap.jump = tap.slam = false; if (m !== 'play') keys = {}; }
+function set(m) { mode = m; document.body.dataset.mode = m; for (const id of ['title', 'offer', 'pause', 'end', 'titles']) $(id).hidden = id !== m; tap.jump = tap.slam = false; if (m !== 'play') keys = {}; }
 // 휴대폰은 가로로만. 안드로이드는 전체 화면으로 바꾸며 가로로 고정하고, 안 되는 기기는 안내를 띄운다
 const tall = matchMedia('(orientation:portrait)');
 async function wide() { if (!touch) return; try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* 아이폰 등은 직접 돌리기 */ } }
@@ -30,7 +31,20 @@ function camMode(v) { view.auto = v === 'auto'; view.handsOff = v === 'hand' && 
 const camNow = () => best.cam || (touch ? 'auto' : 'hand');
 document.querySelectorAll('.cam button').forEach(b => { b.onclick = () => { best.cam = b.dataset.v; save(); camMode(best.cam); }; });
 
-function start() { sim = new Sim(Date.now(), diff); tip = 0; view.reset(); camMode(camNow()); wide(); view.yaw = 0; view.camY = 0; view.squash = 0; $('own').replaceChildren(); last = {}; set('play'); wake(); lock(); }
+// 칭호
+let fresh = [], tcheck = 0;
+function titles() {
+  const have = best.titles || {}, n = TITLES.filter(t => have[t.id]).length; $('tCount').textContent = `${n} / ${TITLES.length}`;
+  $('tList').replaceChildren(...TITLES.map(t => {
+    const own = have[t.id], b = document.createElement('button'), a = document.createElement('b'), q = document.createElement('span'), li = document.createElement('li');
+    b.type = 'button'; b.disabled = !own; b.setAttribute('aria-pressed', best.wear === t.id); a.textContent = own || !t.secret ? t.name : '???'; q.textContent = own || !t.secret ? t.text : '숨은 칭호'; b.append(a, q);
+    b.onclick = () => { best.wear = best.wear === t.id ? '' : t.id; save(); titles(); showWear(); }; li.append(b); return li;
+  }));
+}
+function showWear() { const t = titleById[best.wear], n = Object.keys(best.titles || {}).length; $('wear').hidden = !t; $('wear').textContent = t ? t.name : ''; $('bTitles').textContent = `칭호 ${n}/${TITLES.length}`; }
+$('bTitles').onclick = () => { titles(); set('titles'); }; $('bBack').onclick = () => { showWear(); set('title'); };
+
+function start() { sim = new Sim(Date.now(), diff); tip = 0; fresh = []; view.reset(); camMode(camNow()); wide(); view.yaw = 0; view.camY = 0; view.squash = 0; $('own').replaceChildren(); last = {}; set('play'); wake(); lock(); }
 function lock() { if (touch || !canvas.requestPointerLock) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* 끌어서 돌리기로 */ } }
 function resume() { set('play'); wake(); lock(); }
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && mode === 'play') set('pause'); });
@@ -44,9 +58,11 @@ function go() { if (mode !== 'offer' || wait > 0) return; sim.begin(); sim.p.inv
 function finish() {
   const win = sim.over === 'win'; document.exitPointerLock && locked && document.exitPointerLock(); locked = false;
   const b = best['e' + diff] || {}; best['e' + diff] = { t: Math.max(b.t || 0, sim.t), h: Math.max(b.h || 0, sim.best), win: win ? Math.min(b.win || 1e9, sim.t) : b.win }; save();
-  $('endT').textContent = win ? '불개를 쫓아냈다!' : sim.boss ? '불개가 달을 삼켰다' : '달먼지에 파묻혔다';
+  $('endW').textContent = titleById[best.wear] ? titleById[best.wear].name : ''; $('endT').textContent = win ? '불개를 쫓아냈다!' : sim.boss ? '불개가 달을 삼켰다' : '달먼지에 파묻혔다';
   $('endS').textContent = `${LEVELS[diff].name} · ${fmt(sim.t)} · ${sim.kills}마리 · 레벨 ${sim.level} · 가장 높은 쿵 ${sim.best.toFixed(1)}m`;
   $('endH').textContent = win ? '' : sim.best < 8 ? '더 높은 데서 떨어질수록 쿵이 세집니다. 분출구나 월석 발판에서 떨어져 보세요.' : sim.boss ? '불개가 덮친 자리는 불타니 발판 위로 피하고, 멈췄을 때 머리로 떨어져 보세요.' : '은에서 멈추면 불개를 이기기 어렵습니다. 쿵 한 뒤 금, 오색까지 이어서 올라 보세요.';
+  best.kills = (best.kills || 0) + sim.kills; const now = award(sim, best, true); fresh.push(...now); award(sim, best, true).forEach(t => fresh.push(t)); save();
+  $('newT').replaceChildren(...fresh.map(t => { const li = document.createElement('li'), b = document.createElement('b'), q = document.createElement('span'); b.textContent = t.name; q.textContent = t.text; li.append(b, q); return li; })); $('newBox').hidden = !fresh.length; if (now.length) sound({ t: 'pair' });
   showBest(); set('end');
 }
 
@@ -58,6 +74,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') { $('mute').textContent = mute() ? '소리 끄기 (M)' : '소리 켜기 (M)'; return; }
   if (mode === 'offer' && (e.code === 'Space' || e.code === 'Enter')) return go();
   if ((e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON') { if (mode === 'title' || mode === 'end') { if (wait <= 0) start(); return; } if (mode === 'pause') return resume(); }
+  if (e.code === 'Escape' && mode === 'titles') return $('bBack').onclick();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'play') { set('pause'); locked && document.exitPointerLock(); } else if (mode === 'pause' && e.code === 'KeyP') resume(); return; }
   if (mode !== 'play') return;
   if (MOVE[e.code]) keys[e.code] = 1;
@@ -94,7 +111,7 @@ pad.addEventListener('pointermove', e => {
 const up = e => { if (js && e.pointerId === js.id) { js = null; stick = { x: 0, y: 0 }; $('stick').style.display = 'none'; $('knob').style.transform = ''; } if (look && e.pointerId === look.id) { if (look.jump) jumpHeld = false; look = null; } };
 pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
 
-$('bStart').onclick = start; $('bAgain').onclick = start; $('bResume').onclick = resume; $('bGo').onclick = go; $('bQuit').onclick = () => { sim = new Sim(7); view.reset(); set('title'); };
+$('bStart').onclick = start; $('bAgain').onclick = start; $('bResume').onclick = resume; $('bGo').onclick = go; $('bQuit').onclick = () => { sim = new Sim(7); view.reset(); showWear(); set('title'); };
 $('mute').onclick = () => { $('mute').textContent = mute() ? '소리 끄기 (M)' : '소리 켜기 (M)'; }; $('bPause').onclick = () => { if (mode === 'play') set('pause'); locked && document.exitPointerLock(); };
 
 let last = {};
@@ -128,6 +145,7 @@ function frame(now) {
     view.steer = ix; const inp = { mx: Math.cos(a) * ix - Math.sin(a) * iy, mz: -Math.sin(a) * ix - Math.cos(a) * iy, jump: tap.jump, slam: tap.slam, held: !!keys.Space || jumpHeld }; tap.jump = tap.slam = false;
     const n = Math.ceil(sdt / 0.0175) || 1; for (let i = 0; i < n; i++) { sim.step(sdt / n, inp); inp.jump = inp.slam = false; }
     if (tip < TIPS.length && sim.t > TIPS[tip][0]) say(TIPS[tip++][1]);
+    if ((tcheck -= dt) < 0) { tcheck = 0.5; const q = award(sim, best, false); if (q.length) { fresh.push(...q); save(); say(`칭호 획득: ${q[0].name}`, q[0].text); sound({ t: 'pair' }); } }
     if (sim.offer) offer(); else if (sim.over) { wait = 0.8; finish(); }
   }
   for (const e of sim.ev) { view.event(e); sound(e); if (e.t === 'slam' && e.h > 5) stop = Math.min(0.1, 0.03 + e.h * 0.003); if (e.t === 'ouch') { sim.lastOuch = true; $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); } if (e.t === 'card') got(e); if (e.t === 'pair') say(`짝 완성: ${e.pair.name}`, e.pair.text); if (e.t === 'wave') say(WAVES[e.k].name, WAVES[e.k].hint); if (e.t === 'calm') say('숨 고르기', '별조각을 줍고 자리를 잡기'); if (e.t === 'floodwarn' && !sim.wave) say('은하수 밀물', '땅이 잠긴다! 발판으로'); if (e.t === 'tower') say(`${TIERS[e.stage]} · ${TOWERS[e.kind]}`, TIP2[e.kind]); if (e.t === 'mid') say('절구 대왕이 나타났다', '자동 무기는 35%만 통한다. 높은 데서 머리로 떨어지기'); if (e.t === 'midwin') say('절구 대왕을 찧었다!', '불개가 오기 전에 더 강해지기'); if (e.t === 'boss') say('불개가 달을 물러 왔다', '쫓아내면 승리. 덮친 자리는 불타오른다'); if (e.t === 'eclipse') say('월식!', '불개가 달을 물었다. 잠시 앞이 보이지 않는다'); if (e.t === 'rage') say('개기월식', '불개가 날뛴다. 빨리 끝내야 한다'); if (e.t === 'fail') say('암흑', '아이템을 하나도 먹지 못했다'); if (e.t === 'skip') say('탑이 가라앉았다', '먹은 것은 그대로. 다음 레벨에 은부터 다시'); if (e.t === 'full') say('세 개 모두 먹었다!', ''); if (e.t === 'land' || e.t === 'slam') sim.lastOuch = sim.lastOuch && sim.p.inv > 0.5; }
@@ -137,5 +155,5 @@ function frame(now) {
   if (mode !== 'title') hud();
   view.frame(mode === 'play' && stop > 0 ? dt * 0.3 : dt, sim, mode);
 }
-camMode(camNow()); $('load').hidden = true; set('title'); requestAnimationFrame(frame);
+camMode(camNow()); showWear(); $('load').hidden = true; set('title'); requestAnimationFrame(frame);
 window.moon = { get sim() { return sim; }, view, start, go, get mode() { return mode; } };
