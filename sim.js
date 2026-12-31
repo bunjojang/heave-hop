@@ -1,9 +1,12 @@
 // 게임 규칙 전부. 화면(three.js)과 분리되어 있어 node에서 봇으로 돌릴 수 있다.
-import { rollOffer, ALTAR_HEAL, PAIRS } from './cards.js?v=5';
+import { rollOffer, ALTAR_HEAL, PAIRS } from './cards.js?v=6';
 
 export const ARENA = 56, GRAV = 18, JUMP_V = 10.4, AIR_V = 9.2, MID_AT = 255, BOSS_AT = 500, RAGE = 110;
+// 탑이 끝나고 다음 레벨업까지 최소 간격(초). 한 판에 4~5번
+export const GAP = 62;
 // 탑 3단계: 은을 먹고 쿵 하면 금 탑, 금을 먹고 쿵 하면 오색 탑
 export const STAGE = [{ top: 6.3, time: 24, dark: 12 }, { top: 12.6, time: 30 }, { top: 21, time: 38 }];
+const NEED = [120, 330, 620, 950, 1300]; // 두 번째 탑부터 필요한 경험치
 const KING = { boss: 1, final: 1 };
 export const TYPES = {
   kkul:   { hp: 14,  speed: 3.8, dmg: 6,  r: 0.7, h: 1.3, xp: 1 },
@@ -29,7 +32,7 @@ export const WAVES = {
   meteor: { name: '유성우', hint: '붉은 원에서 벗어나기. 발판도 부서지고 적도 맞는다', len: 25 },
 };
 export const LEVELS = [
-  { name: '마실', text: '느긋하게', spawn: 0.75, hp: 0.8, dmg: 0.65 },
+  { name: '마실', text: '느긋하게', spawn: 0.75, hp: 0.72, dmg: 0.55 },
   { name: '장날', text: '보통', spawn: 0.9, hp: 0.92, dmg: 0.85 },
   { name: '잔칫날', text: '정신없이', spawn: 1.15, hp: 1.1, dmg: 1.1 },
 ];
@@ -47,7 +50,7 @@ export class Sim {
       jump: 1, regen: 0, xp: 1, guard: 1, hold: 1, boomer: 0, mine: 0, gust: 0, gustX: 1, frost: 0, drone: 0, droneX: 1, thorn: 0, bounce: 0, starfall: 0, hole: 0, revive: 0, charge: 0, pestleX: 1 };
     this.mines = []; this.moons = []; this.holes = []; this.pairs = [];
     this.p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, on: true, plat: null, hp: 100, inv: 0, peak: 0, air: 0, coyote: 0, buf: 0, dive: false, face: 0 };
-    this.owned = {}; this.level = 1; this.xp = 0; this.need = 10;
+    this.owned = {}; this.level = 1; this.xp = 0; this.need = 12;
     this.en = []; this.gems = []; this.beans = []; this.carrots = []; this.rings = []; this.later = [];
     this.plats = []; this.tower = null; this.offer = null; this.boss = null;
     this.cd = { bean: 0, beam: 1, carrot: 1, boomer: 0.5, drone: 0.5, hole: 2, mine: 0 }; this.spin = 0; this.spawnAcc = 0; this.crowAt = 45; this.flood = null; this.meteors = []; this.vents = []; this.towers = 0; this.eclipse = 0.66; this.dark = 0; this.chain = null; this.rest = 0; this.fires = []; this.mid = null; this.nid = 1;
@@ -125,16 +128,16 @@ export class Sim {
       const a = T.altars[0];
       if (hyp(a.x - p.x, a.z - p.z) < 1.7 && p.y > a.y - 0.6 && p.y < a.y + 2.4) {
         this.take(a.card, false); this.dropTower(); p.inv = Math.max(p.inv, 1);
-        if (++c.stage < 3) { c.wait = 0.35; c.age = 0; } else { this.chain = null; this.rest = 5; this.ev.push({ t: 'full' }); }
+        if (++c.stage < 3) { c.wait = 0.35; c.age = 0; } else { this.chain = null; this.rest = GAP; this.ev.push({ t: 'full' }); }
       } else if (T.left <= 0 || (T.stage && !T.touched && T.left < T.time - 10)) {
         // 하나도 못 먹었을 때만 암흑. 은이라도 먹었으면 벌은 없다(은만으로는 불개를 못 이기니 멈추는 것 자체가 손해)
-        const bad = !T.stage; this.dropTower(); this.chain = null; this.rest = 5;
+        const bad = !T.stage; this.dropTower(); this.chain = null; this.rest = GAP;
         if (bad) { this.dark = STAGE[T.stage].dark; this.ev.push({ t: 'fail', stage: T.stage }); } else this.ev.push({ t: 'skip' });
       }
     } else if (c) {
       c.age += dt; if (p.on) c.wait -= dt; if (c.wait <= 0 || c.age > 5) this.raiseTower();
     } else if (this.xp >= this.need && this.rest <= 0 && !this.over) {
-      this.xp -= this.need; this.level++; this.need = Math.round(8 + this.level * 8 + this.level * this.level * 5);
+      this.xp -= this.need; this.level++; this.need = NEED[Math.min(this.level - 2, NEED.length - 1)];
       this.offer = rollOffer(this.owned, this.rnd); this.ev.push({ t: 'offer' });
     }
   }
@@ -181,7 +184,7 @@ export class Sim {
     for (const m of this.meteors) {
       m.t -= dt; if (m.t > 0) continue;
       this.ev.push({ t: 'meteor', x: m.x, z: m.z });
-      if (m.mine) { for (const e of this.en) if (hyp(e.x - m.x, e.z - m.z) < 2.9 + TYPES[e.type].r) this.hurt(e, 90 * this.s.atk, 'vent'); continue; }
+      if (m.mine) { for (const e of this.en) if (hyp(e.x - m.x, e.z - m.z) < 2.9 + TYPES[e.type].r) this.hurt(e, 150 * this.s.atk, 'vent'); continue; }
       if (p.y < 12 && hyp(p.x - m.x, p.z - m.z) < 2.7) this.hitPlayer(15, m.x, m.z);
       for (const e of this.en) if (hyp(e.x - m.x, e.z - m.z) < 2.9 + TYPES[e.type].r) this.hurt(e, 60 + this.t * 0.4, 'vent');
       for (const o of this.plats) if (!o.tower && !o.gone && hyp(o.x - m.x, o.z - m.z) < 2.4) { o.gone = 4; if (p.plat === o) { p.plat = null; p.on = false; p.peak = p.y; } this.ev.push({ t: 'crumble', x: o.x, y: o.y, z: o.z }); }
@@ -286,17 +289,18 @@ export class Sim {
     if (s.starfall && h >= 8) { const near = this.en.filter(e => !e.dead && hyp(e.x - x, e.z - z) < 22); for (let i = 0; i < s.starfall && near.length; i++) { const e = near.splice(this.rnd() * near.length | 0, 1)[0]; this.meteors.push({ x: e.x, z: e.z, t: 0.35 + i * 0.12, mine: true }); } }
     p.airT = 0;
   }
-  slamNow(h) { return slamDamage(h, this.s) * (1 + Math.min(1, (this.p.airT || 0) * 0.2) * this.s.charge); }
+  slamNow(h) { return slamDamage(h, this.s) * (1 + Math.min(1.75, (this.p.airT || 0) * 0.35) * this.s.charge); }
   dropMine() { const p = this.p, s = this.s; if (!s.mine || this.cd.mine > 0) return; this.cd.mine = 0.5; if (this.mines.length > 14) this.mines.shift(); this.mines.push({ x: p.x, y: p.y, z: p.z, t: 12 }); }
   gust() {
     const p = this.p, s = this.s; if (!s.gust) return; const r = 4.5 * s.gustX;
     this.ev.push({ t: 'gust', x: p.x, y: Math.max(0, p.y - 2), z: p.z, r });
-    for (const e of this.en) { const d = hyp(e.x - p.x, e.z - p.z); if (e.y <= p.y + 1 && p.y - e.y < 7 && d < r + TYPES[e.type].r) { this.hurt(e, 50 * s.gust * s.gustX * s.atk, 'vent'); if (!KING[e.type] && e.type !== 'injeol') { e.kx = (e.x - p.x) / (d || 1) * 12; e.kz = (e.z - p.z) / (d || 1) * 12; } } }
+    for (const e of this.en) { const d = hyp(e.x - p.x, e.z - p.z); if (e.y <= p.y + 1 && p.y - e.y < 7 && d < r + TYPES[e.type].r) { this.hurt(e, 100 * s.gust * s.gustX * s.atk, 'vent'); if (!KING[e.type] && e.type !== 'injeol') { e.kx = (e.x - p.x) / (d || 1) * 12; e.kz = (e.z - p.z) / (d || 1) * 12; } } }
   }
 
   hurt(e, d, src) {
     if (e.dead) return;
     if (KING[e.type] && src !== 'slam') d *= 0.35;
+    if (e.slow > 0) d *= 1.3;
     e.hp -= d; e.flash = 0.1;
     this.ev.push({ t: 'hit', x: e.x, y: e.y + TYPES[e.type].h, z: e.z, d, src });
     if (e.hp <= 0) {
@@ -304,7 +308,7 @@ export class Sim {
       this.ev.push({ t: 'die', x: e.x, y: e.y, z: e.z, type: e.type, src });
       if (e.type === 'final') { this.over = 'win'; return; }
       if (e.type === 'boss') { this.ev.push({ t: 'midwin' }); for (let i = 0; i < 3; i++) this.gems.push({ x: e.x + i - 1, y: 1, z: e.z, v: 0, heal: 20, pull: true }); }
-      if (e.type === 'injeol' || this.rnd() < 0.018) this.gems.push({ x: e.x, y: e.y + 0.7, z: e.z, v: 0, heal: 20, pull: false });
+      if (e.type === 'injeol' || this.rnd() < 0.03) this.gems.push({ x: e.x, y: e.y + 0.7, z: e.z, v: 0, heal: 20, pull: false });
       const xp = TYPES[e.type].xp, n = xp >= 60 ? 16 : xp >= 20 ? 8 : 1;
       for (let i = 0; i < n; i++) {
         if (this.gems.length > 350) { this.gems[this.rnd() * 350 | 0].v += xp / n; continue; }
@@ -319,7 +323,7 @@ export class Sim {
     if (this.s.thorn) { this.ev.push({ t: 'gust', x: p.x, y: p.y, z: p.z, r: 5 }); for (const e of this.en) if (hyp(e.x - p.x, e.z - p.z) < 5 + TYPES[e.type].r && Math.abs(e.y - p.y) < 4) this.hurt(e, this.s.thorn * this.s.atk, 'vent'); } p.inv = 0.7; this.ev.push({ t: 'ouch', x: p.x, y: p.y, z: p.z, d });
     const l = hyp(p.x - x, p.z - z) || 1; p.vx += (p.x - x) / l * 7; p.vz += (p.z - z) / l * 7;
     if (p.hp <= 0 && this.s.revive > 0) {
-      this.s.revive--; p.hp = this.s.maxHp / 2; this.launch(15); p.inv = 2.5; this.ev.push({ t: 'revive', x: p.x, y: p.y, z: p.z, r: 10, h: 12 });
+      this.s.revive--; p.hp = this.s.maxHp; this.launch(15); p.inv = 2.5; this.ev.push({ t: 'revive', x: p.x, y: p.y, z: p.z, r: 10, h: 12 });
       for (const e of this.en) { const q = hyp(e.x - p.x, e.z - p.z); if (q < 10) { this.hurt(e, 250, 'slam'); if (!KING[e.type]) { e.kx = (e.x - p.x) / (q || 1) * 20; e.kz = (e.z - p.z) / (q || 1) * 20; } } }
       return;
     }
@@ -327,7 +331,7 @@ export class Sim {
   }
 
   add(type, x, z) {
-    const T = TYPES[type], m = (KING[type] ? 1 : 1 + this.t / 60 * 0.42) * this.diff.hp;
+    const T = TYPES[type], m = (KING[type] ? 1 : 1 + this.t / 60 * 0.36) * this.diff.hp;
     const e = { id: this.nid++, type, x, y: T.fly ? 6 : 0, z, hp: T.hp * m, max: T.hp * m, kx: 0, kz: 0, flash: 0, ph: this.rnd() * 6, born: 0, act: 3, mode: '', orb: 0 };
     this.en.push(e); return e;
   }
@@ -339,13 +343,13 @@ export class Sim {
     const at = type => {
       for (let k = 0; k < 12; k++) { const a = this.rnd() * 6.283, d = 19 + this.rnd() * 9, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (hyp(x, z) < ARENA) return this.add(type, x, z); }
     };
-    this.spawnAcc += dt * this.diff.spawn * (this.boss ? 2 : (0.9 + Math.min(t, 240) * 0.017 + Math.max(0, t - 240) * 0.007) * (this.wave ? (this.wave.k === 'crows' ? 0.9 : 0.75) : t < CALM ? 1 : 0.45));
+    this.spawnAcc += dt * this.diff.spawn * (this.boss ? 2 : (0.9 + Math.min(t, 240) * 0.0135 + Math.max(0, t - 240) * 0.007) * (this.wave ? (this.wave.k === 'crows' ? 0.9 : 0.75) : t < CALM ? 1 : 0.45));
     while (this.spawnAcc > 1) {
       this.spawnAcc--; if (this.en.length >= 240) continue;
       const q = this.rnd(); at(t > 90 && q < 0.16 ? 'garae' : t > 30 && q < 0.45 ? 'song' : 'kkul');
     }
     // 습격이 아닐 때도 까마귀 한두 마리는 탑에 붙는다
-    if (t > this.crowAt) { at('crow'); if (t > 120) at('crow'); this.crowAt = t + 14; }
+    if (t > this.crowAt) { at('crow'); if (t > 240) at('crow'); this.crowAt = t + 16; }
     this.waves(dt, at); this.floodStep(dt);
   }
 
@@ -498,7 +502,7 @@ export class Sim {
       c.beam = 2.4; const near = this.en.filter(e => !e.dead && hyp(e.x - p.x, e.z - p.z) < 20);
       for (let i = 0; i < s.beam && near.length; i++) {
         const e = near.splice(this.rnd() * near.length | 0, 1)[0]; this.ev.push({ t: 'beam', x: e.x, z: e.z });
-        for (const o of this.en) if (hyp(o.x - e.x, o.z - e.z) < 1.8 + TYPES[o.type].r) { this.hurt(o, 45 * this.atkNow); if (s.beamFrost) o.slow = 2; }
+        for (const o of this.en) if (hyp(o.x - e.x, o.z - e.z) < 1.8 + TYPES[o.type].r) { this.hurt(o, 75 * this.atkNow); if (s.beamFrost) o.slow = 2; }
       }
     }
     if (s.carrot && c.carrot <= 0) { c.carrot = 2.6; for (let i = 0; i < s.carrot; i++) this.fireCarrot(this.rnd() * 6.283); }
@@ -508,7 +512,7 @@ export class Sim {
       for (const e of this.en) if (e.orb <= 0 && !e.dead && Math.abs(e.y - p.y) < 2.4) {
         const d = hyp(e.x - p.x, e.z - p.z); if (Math.abs(d - 3) > 0.7 + TYPES[e.type].r) continue;
         const a = Math.atan2(e.z - p.z, e.x - p.x), gap = 6.283 / s.pestle, q = ((a - this.spin) % gap + gap) % gap;
-        if (Math.min(q, gap - q) < 0.4) { e.orb = 0.35; this.hurt(e, 14 * s.pestleX * this.atkNow); if (!KING[e.type] && e.type !== 'injeol') { e.kx = (e.x - p.x) / d * 6; e.kz = (e.z - p.z) / d * 6; } }
+        if (Math.min(q, gap - q) < 0.4) { e.orb = 0.35; this.hurt(e, 20 * s.pestleX * this.atkNow); if (!KING[e.type] && e.type !== 'injeol') { e.kx = (e.x - p.x) / d * 6; e.kz = (e.z - p.z) / d * 6; } }
       }
     }
   }
@@ -516,7 +520,7 @@ export class Sim {
     const p = this.p, s = this.s, c = this.cd; c.mine -= dt; c.boomer -= dt * s.rate; c.drone -= dt * s.rate * s.droneX; c.hole -= dt;
     if (s.boomer && c.boomer <= 0) {
       c.boomer = 1.8; const e = this.nearest(p.x, p.y, p.z, 14), a0 = e ? Math.atan2(e.z - p.z, e.x - p.x) : p.face;
-      for (let i = 0; i < s.boomer; i++) this.moons.push({ a: a0 + i * 6.283 / s.boomer, t: 0, x: p.x, y: p.y + 0.8, z: p.z, hit: [], dmg: 30 * this.atkNow });
+      for (let i = 0; i < s.boomer; i++) this.moons.push({ a: a0 + i * 6.283 / s.boomer, t: 0, x: p.x, y: p.y + 0.8, z: p.z, hit: [], dmg: 36 * this.atkNow });
     }
     for (const m of this.moons) {
       const k0 = m.t; m.t += dt / 1.5; if (k0 < 0.5 && m.t >= 0.5) m.hit = [];
@@ -528,23 +532,23 @@ export class Sim {
       m.t -= dt; if (m.t > 11.4) continue;
       if (this.en.some(e => !e.dead && Math.abs(e.y - m.y) < 1.5 && hyp(e.x - m.x, e.z - m.z) < 1.1 + TYPES[e.type].r)) {
         m.t = 0; this.ev.push({ t: 'boom', x: m.x, y: m.y + 0.3, z: m.z });
-        for (const e of this.en) if (Math.abs(e.y - m.y) < 3 && hyp(e.x - m.x, e.z - m.z) < 3 + TYPES[e.type].r) this.hurt(e, 65 * s.mine * s.atk);
+        for (const e of this.en) if (Math.abs(e.y - m.y) < 3 && hyp(e.x - m.x, e.z - m.z) < 3 + TYPES[e.type].r) this.hurt(e, 130 * s.mine * s.atk);
         if (s.mineCarrot) { this.fireCarrot(this.rnd() * 6.283); const q = this.carrots[this.carrots.length - 1]; q.x = m.x; q.y = m.y + 1; q.z = m.z; }
       }
     }
     this.mines = this.mines.filter(m => m.t > 0);
     if (s.drone && c.drone <= 0) {
       c.drone = 0.9; const used = [];
-      for (let i = 0; i < s.drone; i++) { const e = this.nearest(p.x, p.y, p.z, 16, used); if (!e) break; used.push(e.id); this.ev.push({ t: 'laser', i, x: e.x, y: e.y + 0.7, z: e.z }); this.hurt(e, 28 * this.atkNow); }
+      for (let i = 0; i < s.drone; i++) { const e = this.nearest(p.x, p.y, p.z, 16, used); if (!e) break; used.push(e.id); this.ev.push({ t: 'laser', i, x: e.x, y: e.y + 0.7, z: e.z }); this.hurt(e, 30 * this.atkNow); }
     }
     if (s.hole && c.hole <= 0) {
       const near = this.en.filter(e => !TYPES[e.type].fly && hyp(e.x - p.x, e.z - p.z) < 16);
       if (near.length > 3) {
-        c.hole = 7; for (let i = 0; i < s.hole; i++) { let b = near[0], bn = -1; for (let k = 0; k < 8; k++) { const e = near[this.rnd() * near.length | 0], n = near.filter(o => hyp(o.x - e.x, o.z - e.z) < 5).length; if (n > bn && !this.holes.some(h => hyp(h.x - e.x, h.z - e.z) < 5)) { b = e; bn = n; } } this.holes.push({ x: b.x, z: b.z, t: 2.5 }); }
+        c.hole = 5; for (let i = 0; i < s.hole; i++) { let b = near[0], bn = -1; for (let k = 0; k < 8; k++) { const e = near[this.rnd() * near.length | 0], n = near.filter(o => hyp(o.x - e.x, o.z - e.z) < 5).length; if (n > bn && !this.holes.some(h => hyp(h.x - e.x, h.z - e.z) < 5)) { b = e; bn = n; } } this.holes.push({ x: b.x, z: b.z, t: 2.5 }); }
         this.ev.push({ t: 'hole' });
       }
     }
-    for (const h of this.holes) { h.t -= dt; if (h.t <= 0 && s.holeBoom) { this.ev.push({ t: 'meteor', x: h.x, z: h.z }); for (const e of this.en) if (hyp(e.x - h.x, e.z - h.z) < 4 + TYPES[e.type].r) this.hurt(e, 150 * s.atk, 'vent'); } }
+    for (const h of this.holes) { h.t -= dt; if (h.t <= 0 && s.holeBoom) { this.ev.push({ t: 'meteor', x: h.x, z: h.z }); for (const e of this.en) if (hyp(e.x - h.x, e.z - h.z) < 4 + TYPES[e.type].r) this.hurt(e, 300 * s.atk, 'vent'); } }
     this.holes = this.holes.filter(h => h.t > 0);
   }
   projectiles(dt) {
@@ -560,7 +564,7 @@ export class Sim {
       c.life -= dt; const e = this.nearest(c.x, c.y, c.z, 40);
       if (e) { const dx = e.x - c.x, dy = e.y + 0.7 - c.y, dz = e.z - c.z, l = hyp(dx, dy, dz) || 1, k = Math.min(1, dt * 5); c.vx += (dx / l * 19 - c.vx) * k; c.vy += (dy / l * 19 - c.vy) * k; c.vz += (dz / l * 19 - c.vz) * k; if (l < TYPES[e.type].r + 0.8) c.life = 0; }
       c.x += c.vx * dt; c.y = Math.max(0.3, c.y + c.vy * dt); c.z += c.vz * dt;
-      if (c.life <= 0) { this.ev.push({ t: 'boom', x: c.x, y: c.y, z: c.z }); for (const o of this.en) if (hyp(o.x - c.x, o.y + 0.6 - c.y, o.z - c.z) < 2.8 + TYPES[o.type].r) this.hurt(o, 50 * this.s.atk); }
+      if (c.life <= 0) { this.ev.push({ t: 'boom', x: c.x, y: c.y, z: c.z }); for (const o of this.en) if (hyp(o.x - c.x, o.y + 0.6 - c.y, o.z - c.z) < 2.8 + TYPES[o.type].r) this.hurt(o, 70 * this.s.atk); }
     }
     this.carrots = this.carrots.filter(c => c.life > 0);
   }

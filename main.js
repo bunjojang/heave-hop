@@ -1,8 +1,8 @@
 // 입력, 메뉴, 진행
-import { Sim, MID_AT, BOSS_AT, STAGE, WAVES, LEVELS, TOWERS } from './sim.js?v=5';
-import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=5';
-import { View } from './view.js?v=5';
-import { wake, mute, sound, music } from './audio.js?v=5';
+import { Sim, MID_AT, BOSS_AT, STAGE, WAVES, LEVELS, TOWERS } from './sim.js?v=6';
+import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=6';
+import { View } from './view.js?v=6';
+import { wake, mute, sound, music } from './audio.js?v=6';
 
 const $ = i => document.getElementById(i), canvas = $('game');
 let view;
