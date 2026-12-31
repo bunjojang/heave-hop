@@ -1,0 +1,460 @@
+// 게임 규칙 전부. 화면(three.js)과 분리되어 있어 node에서 봇으로 돌릴 수 있다.
+import { rollOffer, ALTAR_HEAL } from './cards.js';
+
+export const ARENA = 56, GRAV = 18, JUMP_V = 10.4, AIR_V = 9.2, BOSS_AT = 240, TOWER_TIME = 35;
+export const TYPES = {
+  kkul:   { hp: 14,  speed: 3.8, dmg: 6,  r: 0.7, h: 1.3, xp: 1 },
+  song:   { hp: 30,  speed: 4.9, dmg: 8,  r: 0.7, h: 1.2, xp: 2 },
+  garae:  { hp: 85,  speed: 3.1, dmg: 12, r: 0.8, h: 2.6, xp: 4 },
+  injeol: { hp: 520, speed: 2.7, dmg: 18, r: 1.8, h: 3.2, xp: 20 },
+  crow:   { hp: 22,  speed: 6.4, dmg: 6,  r: 0.8, h: 1.2, xp: 2, fly: true },
+  boss:   { hp: 8200, speed: 3.4, dmg: 18, r: 3.2, h: 5.4, xp: 0 },
+};
+// 쿵: 떨어진 높이 h의 제곱에 가깝게 커진다. 높은 곳에서 떨어질 이유
+export const slamDamage = (h, s) => (5 * h + 0.5 * h * h) * s.slamD;
+export const slamRadius = (h, s) => (2.4 + 0.25 * h) * s.slamR;
+export const MIN_SLAM = 2.5;
+
+// 습격: 판마다 순서가 섞인다. 저마다 통하는 답이 다르다
+export const WAVES = {
+  ring:  { name: '별똥이 포위', hint: '원이 좁혀 온다. 뛰어서 빠져나가거나 한가운데서 쿵', len: 27 },
+  wall:  { name: '월석 병정 행진', hint: '벽이 밀고 온다. 두 번 점프로 넘기', len: 27 },
+  crows: { name: '고장 난 위성', hint: '높은 곳이 위험하다. 땅에서 버티기', len: 25 },
+  elite: { name: '운석 장군', hint: '붉은 고리는 뛰어넘고 머리를 찧기', len: 29 },
+  flood: { name: '은하수 밀물', hint: '땅이 잠긴다! 발판으로 올라가서 계속 옮겨 다니기', len: 25 },
+  meteor: { name: '유성우', hint: '붉은 원에서 벗어나기. 발판도 부서지고 적도 맞는다', len: 25 },
+};
+export const LEVELS = [
+  { name: '마실', text: '느긋하게', spawn: 0.75, hp: 0.8, dmg: 0.65 },
+  { name: '장날', text: '보통', spawn: 1, hp: 1, dmg: 1 },
+  { name: '잔칫날', text: '정신없이', spawn: 1.35, hp: 1.25, dmg: 1.35 },
+];
+export const TOWERS = { spiral: '월석 탑', sway: '비행접시 탑', blink: '달빛 조각 탑', spring: '달버섯 탑' };
+const CALM = 22, REST = 11;
+const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hyp = Math.hypot;
+
+export class Sim {
+  constructor(seed = Date.now(), diff = 1) {
+    this.diff = LEVELS[diff];
+    this.rnd = rng(seed);
+    this.t = 0; this.kills = 0; this.best = 0; this.over = null; this.ev = [];
+    this.s = { speed: 9, airJumps: 1, maxHp: 100, magnet: 4, atk: 1, rate: 1, slamD: 1, slamR: 1, after: 0, leech: 0, burst: 0, airAtk: 1, bean: 1, pierce: 0, pestle: 0, beam: 0, carrot: 0 };
+    this.p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, on: true, plat: null, hp: 100, inv: 0, peak: 0, air: 0, coyote: 0, buf: 0, dive: false, face: 0 };
+    this.owned = {}; this.level = 1; this.xp = 0; this.need = 10;
+    this.en = []; this.gems = []; this.beans = []; this.carrots = []; this.rings = []; this.later = [];
+    this.plats = []; this.tower = null; this.offer = null; this.boss = null;
+    this.cd = { bean: 0, beam: 1, carrot: 1 }; this.spin = 0; this.spawnAcc = 0; this.crowAt = 45; this.flood = null; this.meteors = []; this.vents = []; this.towers = 0; this.bossFlood = 0.66; this.nid = 1;
+    this.makePlats();
+    // 습격 5번의 순서를 섞는다. 첫 습격은 땅에서 배우는 것 중에서
+    const w = Object.keys(WAVES); for (let i = w.length - 1; i > 0; i--) { const j = this.rnd() * (i + 1) | 0; [w[i], w[j]] = [w[j], w[i]]; }
+    if (w[0] === 'flood' || w[0] === 'elite') { const j = w.findIndex(q => q === 'ring' || q === 'wall'); [w[0], w[j]] = [w[j], w[0]]; }
+    w.length = 5; // 여섯 가지 중 다섯
+    let at = CALM; this.plan = w.map((k, i) => { const o = { k, at, end: at + WAVES[k].len, n: i, beat: 0 }; at = o.end + REST; return o; });
+    this.wave = null;
+  }
+  makePlats() {
+    const spots = [];
+    for (let k = 0; k < 400 && spots.length < 9; k++) {
+      const a = this.rnd() * 6.283, d = 13 + this.rnd() * 32, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (spots.every(q => hyp(q[0] - x, q[1] - z) > 16)) spots.push([x, z]);
+    }
+    // 가스 분출구: 6초마다 솟아 토끼를 9m 띄운다
+    for (let k = 0; k < 300 && this.vents.length < 6; k++) {
+      const a = this.rnd() * 6.283, d = 9 + this.rnd() * 36, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (spots.every(q => hyp(q[0] - x, q[1] - z) > 8.5) && this.vents.every(v => hyp(v.x - x, v.z - z) > 14)) this.vents.push({ x, z, ph: this.rnd() * 6, k: 1, n: -1 });
+    }
+    for (const [cx, cz] of spots) {
+      const a0 = this.rnd() * 6.283, n = 3 + (this.rnd() * 3 | 0);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i * 1.25;
+        this.plats.push(this.plat(cx + Math.cos(a) * 4.4, 2.2 + i * 2.3, cz + Math.sin(a) * 4.4, 1.9 - i * 0.08));
+      }
+    }
+  }
+  plat(x, y, z, r, o = {}) { return { id: this.nid++, x, y, z, r, bx: x, bz: z, stand: 0, gone: 0, hold: 2.6, back: 5, ...o }; }
+
+  // 레벨업 = 탑이 솟는다. 은 3단, 금 7단, 오색 12단
+  raiseTower() {
+    const p = this.p, d = hyp(p.x, p.z) || 1;
+    let ux = -p.x / d, uz = -p.z / d;
+    if (d < 1.5) { ux = 1; uz = 0; }
+    const cx = p.x + ux * 12, cz = p.z + uz * 12, a0 = Math.atan2(p.z - cz, p.x - cx), turn = this.rnd() < 0.5 ? 1 : -1;
+    const T = { x: cx, z: cz, left: TOWER_TIME, plats: [], altars: [], steps: [] };
+    const add = (a, rad, y, r, o) => { const q = this.plat(cx + Math.cos(a) * rad, y, cz + Math.sin(a) * rad, r, { tower: true, back: 2.5, hold: 3, ...o }); T.plats.push(q); this.plats.push(q); return q; };
+    // 첫 탑은 늘 나선. 그 뒤로는 같은 탑이 연달아 나오지 않는다
+    const kinds = Object.keys(TOWERS).filter(k => k !== this.lastTower); const kind = T.kind = this.towers++ ? kinds[this.rnd() * kinds.length | 0] : 'spiral'; this.lastTower = kind;
+    const tight = Math.min(0.3, this.towers * 0.025), S = kind === 'spring';
+    const ys = S ? [2.1, 4.2, 6.3, 8.4, 13.1, 15.2, 17.3, 22, 24.2] : Array.from({ length: 12 }, (_, i) => 2.1 * (i + 1)), A = S ? [3, 6] : [3, 7];
+    for (let i = 1; i <= ys.length; i++) {
+      const a = a0 + turn * (i - 1) * 0.86, y = ys[i - 1];
+      const o = {};
+      if (S && (i === 4 || i === 7)) o.spring = true;
+      if (kind === 'blink' && i > 3) o.blink = i % 2 ? 1 : 2;
+      if (kind === 'sway' && i > 1) { o.sway = 2.3; o.sa = a + 1.57; o.sp = i * 1.1; }
+      if (kind === 'spiral' && i > 3 && i % 2 === 0) { o.sway = i > 7 ? 1.5 : 1; o.sa = a + 1.57; o.sp = this.rnd() * 6; }
+      T.steps.push(add(a, 6.6, y, (y > 15 ? 1.6 : y > 7 ? 1.8 : 2.05) - tight + (o.sway > 2 || o.spring ? 0.3 : 0), o));
+      if (A.includes(i)) {
+        const q = add(a, 11.6, y + 0.8, 2.1, { hold: 1e9 });
+        T.altars.push({ tier: T.altars.length, x: q.x, y: q.y, z: q.z, after: i });
+      }
+    }
+    const q = add(0, 0, 2.1 * 12 + 1.6, 2.3, { hold: 1e9 });
+    T.altars.push({ tier: 2, x: q.x, y: q.y, z: q.z, after: ys.length });
+    T.altars.forEach((al, i) => { al.card = this.offer[i]; });
+    // 겹치는 평소 발판은 잠시 치운다
+    for (const o of this.plats) if (!o.tower && hyp(o.x - cx, o.z - cz) < 16) o.gone = TOWER_TIME + 1;
+    this.tower = T; this.offer = null;
+    this.ev.push({ t: 'tower', x: cx, z: cz, kind });
+  }
+  take(card, auto) {
+    this.owned[card.id] = (this.owned[card.id] || 0) + 1;
+    card.on(this.s, this.p);
+    if (!auto) this.p.hp = Math.min(this.s.maxHp, this.p.hp + ALTAR_HEAL[card.tier]);
+    this.ev.push({ t: 'card', card, auto });
+    for (const o of this.plats) if (!o.tower && o.gone > 3) o.gone = 1.5;
+    this.plats = this.plats.filter(o => !o.tower);
+    this.tower = null;
+    if (this.p.plat && this.p.plat.tower) { this.p.plat = null; this.p.on = false; }
+    this.p.inv = Math.max(this.p.inv, 0.6);
+  }
+
+  surfaceBelow(x, z, y) {
+    let best = 0, pl = null;
+    for (const o of this.plats) if (!o.gone && !o.off && o.y <= y + 0.05 && o.y > best && hyp(o.x - x, o.z - z) < o.r + 0.3) { best = o.y; pl = o; }
+    return { y: best, plat: pl };
+  }
+
+  step(dt, inp) {
+    if (this.over || this.offer) return;
+    this.t += dt;
+    this.movePlats(dt); this.hazards(dt); this.movePlayer(dt, inp); this.spawn(dt); this.moveEnemies(dt); this.weapons(dt); this.projectiles(dt); this.gemsStep(dt);
+    for (const l of this.later) l.t -= dt;
+    const due = this.later.filter(l => l.t <= 0); this.later = this.later.filter(l => l.t > 0);
+    for (const l of due) l.f();
+    this.en = this.en.filter(e => !e.dead);
+    if (this.tower) {
+      this.tower.left -= dt;
+      const p = this.p;
+      const al = this.tower.altars.find(a => hyp(a.x - p.x, a.z - p.z) < 1.7 && p.y > a.y - 0.6 && p.y < a.y + 2.4);
+      if (al) this.take(al.card, false);
+      else if (this.tower.left <= 0) this.take(this.tower.altars[0].card, true);
+    } else if (this.xp >= this.need && !this.over) {
+      this.xp -= this.need; this.level++; this.need = Math.round(10 + this.level * 7 + this.level * this.level * 1.1);
+      this.offer = rollOffer(this.owned, this.rnd);
+      this.ev.push({ t: 'offer' });
+    }
+  }
+
+  hazards(dt) {
+    const p = this.p;
+    for (const v of this.vents) {
+      const c = this.t + v.ph; v.k = c % 6; v.up = v.k < 0.6; v.soon = v.k > 4.7;
+      if (!v.up || (this.flood && this.flood.up)) continue;
+      if (v.n !== Math.floor(c / 6)) { v.n = Math.floor(c / 6); this.ev.push({ t: 'vent', x: v.x, z: v.z }); for (const e of this.en) if (e.y < 2 && hyp(e.x - v.x, e.z - v.z) < 2.2 + TYPES[e.type].r) this.hurt(e, 40 + this.t * 0.4, 'vent'); }
+      if (p.y < 2.5 && p.vy < 8 && hyp(p.x - v.x, p.z - v.z) < 2.1) { this.launch(18); this.ev.push({ t: 'spring', x: p.x, y: p.y, z: p.z }); }
+    }
+    for (const m of this.meteors) {
+      m.t -= dt; if (m.t > 0) continue;
+      this.ev.push({ t: 'meteor', x: m.x, z: m.z });
+      if (p.y < 12 && hyp(p.x - m.x, p.z - m.z) < 2.7) this.hitPlayer(15, m.x, m.z);
+      for (const e of this.en) if (hyp(e.x - m.x, e.z - m.z) < 2.9 + TYPES[e.type].r) this.hurt(e, 60 + this.t * 0.4, 'vent');
+      for (const o of this.plats) if (!o.tower && !o.gone && hyp(o.x - m.x, o.z - m.z) < 2.4) { o.gone = 4; if (p.plat === o) { p.plat = null; p.on = false; p.peak = p.y; } this.ev.push({ t: 'crumble', x: o.x, y: o.y, z: o.z }); }
+    }
+    this.meteors = this.meteors.filter(m => m.t > 0);
+  }
+  // 튕겨 오르기: 점프 키를 안 누르고 있어도 끝까지 올라간다
+  launch(v) { const p = this.p; p.vy = v; p.on = false; p.plat = null; p.air = 0; p.dive = false; p.peak = p.y; p.boost = true; }
+
+  movePlats(dt) {
+    const p = this.p;
+    this.plats = this.plats.filter(o => !(o.raft && !this.flood));
+    if (p.plat && !this.plats.includes(p.plat)) { p.plat = null; p.on = false; p.peak = p.y; }
+    for (const o of this.plats) {
+      if (o.blink) { // 두 무리가 번갈아 나타난다. 3.8초 가운데 2.65초
+        const k = (this.t + (o.blink - 1) * 1.9) % 3.8; o.off = k > 2.65; o.soon = k > 2 && !o.off;
+        if (o.off && p.plat === o) { p.plat = null; p.on = false; p.coyote = 0.12; p.peak = p.y; }
+      }
+      if (o.sway) {
+        const k = Math.sin(this.t * 1.1 + o.sp) * o.sway, nx = o.bx + Math.cos(o.sa) * k, nz = o.bz + Math.sin(o.sa) * k;
+        if (p.plat === o) { p.x += nx - o.x; p.z += nz - o.z; }
+        o.x = nx; o.z = nz;
+      }
+      if (o.gone) { o.gone = Math.max(0, o.gone - dt); if (!o.gone) o.stand = 0; continue; }
+      if (p.plat === o) { o.stand += dt; if (o.stand > o.hold) { o.gone = o.back; p.plat = null; p.on = false; p.coyote = 0.12; this.ev.push({ t: 'crumble', x: o.x, y: o.y, z: o.z }); } }
+      else o.stand = Math.max(0, o.stand - dt * 0.7);
+    }
+  }
+
+  movePlayer(dt, inp) {
+    const p = this.p, s = this.s;
+    p.inv = Math.max(0, p.inv - dt); p.coyote -= dt; p.buf -= dt;
+    if (inp.jump) p.buf = 0.13;
+    const m = hyp(inp.mx, inp.mz), k = (m > 1 ? 1 / m : 1) * (this.flood && this.flood.up && p.on && !p.plat ? 0.6 : 1), tx = inp.mx * k * s.speed, tz = inp.mz * k * s.speed;
+    const acc = (p.on ? 80 : p.dive ? 30 : 48) * dt, dx = tx - p.vx, dz = tz - p.vz, dl = hyp(dx, dz);
+    if (dl <= acc) { p.vx = tx; p.vz = tz; } else { p.vx += dx / dl * acc; p.vz += dz / dl * acc; }
+    if (m > 0.1) p.face = Math.atan2(inp.mx, inp.mz);
+    if (p.buf > 0) {
+      if (p.on || p.coyote > 0) { p.boost = false; p.vy = JUMP_V; p.on = false; p.plat = null; p.coyote = 0; p.buf = 0; p.peak = p.y; this.ev.push({ t: 'jump', x: p.x, y: p.y, z: p.z }); }
+      else if (p.air < s.airJumps && !p.dive) { p.boost = false; p.vy = AIR_V; p.air++; p.buf = 0; this.ev.push({ t: 'jump2', x: p.x, y: p.y, z: p.z }); }
+    }
+    if (inp.slam && !p.on && !p.dive) { p.dive = true; p.vy = Math.min(p.vy, -30); this.ev.push({ t: 'dive' }); }
+    if (!p.on) {
+      p.vy -= GRAV * dt * (p.vy > 0 && !inp.held && !p.boost ? 1.9 : 1);
+      if (p.vy <= 0) p.boost = false;
+      p.vy = Math.max(p.vy, -42);
+    }
+    const y0 = p.y;
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    const d = hyp(p.x, p.z); if (d > ARENA) { p.x *= ARENA / d; p.z *= ARENA / d; }
+    if (p.on) {
+      if (p.plat && hyp(p.plat.x - p.x, p.plat.z - p.z) > p.plat.r + 0.3) { p.on = false; p.plat = null; p.coyote = 0.12; p.vy = 0; p.peak = p.y; }
+    } else {
+      p.y += p.vy * dt; p.peak = Math.max(p.peak, p.y);
+      if (p.vy <= 0) {
+        // 큰 적은 머리를 밟고 튕긴다
+        for (const e of this.en) if ((e.type === 'boss' || e.type === 'injeol') && !e.dead) {
+          const T = TYPES[e.type];
+          if (y0 >= T.h - 0.1 && p.y < T.h && hyp(e.x - p.x, e.z - p.z) < T.r + 0.5) {
+            const h = p.peak - T.h; p.y = T.h;
+            if (h > 0.8) this.slam(Math.max(h, MIN_SLAM), T.h, e);
+            this.launch(11.7); p.inv = Math.max(p.inv, 0.5); return;
+          }
+        }
+        const f = this.surfaceBelow(p.x, p.z, y0);
+        if (p.y <= f.y && f.plat && f.plat.spring) { p.y = f.y; this.launch(15); this.ev.push({ t: 'spring', x: p.x, y: p.y, z: p.z }); return; }
+        if (p.y <= f.y) {
+          const h = p.peak - f.y; p.y = f.y; p.vy = 0; p.on = true; p.plat = f.plat; p.air = 0;
+          if (h >= MIN_SLAM || (p.dive && h > 1)) { this.slam(h, f.y); } else this.ev.push({ t: 'land', x: p.x, y: p.y, z: p.z });
+          p.dive = false; p.peak = p.y;
+        }
+      }
+    }
+  }
+
+  slam(h, y, head) {
+    const p = this.p, s = this.s, r = slamRadius(h, s), d = slamDamage(h, s), x = p.x, z = p.z;
+    p.inv = Math.max(p.inv, 0.45); this.best = Math.max(this.best, h);
+    this.ev.push({ t: 'slam', x, y, z, r, h, head: !!head });
+    const blast = (mul, main) => {
+      let n = 0;
+      for (const e of this.en) {
+        if (e.dead || Math.abs(e.y - (head ? 0 : y)) > 3.2) continue;
+        const dd = hyp(e.x - x, e.z - z), T = TYPES[e.type];
+        if (dd > r + T.r) continue;
+        const head2 = e === head ? 1.5 : 1;
+        this.hurt(e, d * mul * head2, 'slam');
+        if (e.dead) n++; else if (e.type !== 'boss') { const kb = (e.type === 'injeol' ? 4 : 13) * mul; e.kx = (e.x - x) / (dd || 1) * kb; e.kz = (e.z - z) / (dd || 1) * kb; }
+      }
+      if (n && s.leech) p.hp = Math.min(s.maxHp, p.hp + n * s.leech);
+      if (main) for (const g of this.gems) if (hyp(g.x - x, g.z - z) < r * 1.6 + 1) g.pull = true;
+    };
+    blast(1, true);
+    if (s.after) this.later.push({ t: 0.4, f: () => { this.ev.push({ t: 'after', x, y, z, r }); blast(s.after, false); } });
+    if (s.burst && h >= 5) for (let i = 0; i < s.burst; i++) this.fireCarrot(i / s.burst * 6.283);
+  }
+
+  hurt(e, d, src) {
+    if (e.dead) return;
+    if (e.type === 'boss' && src !== 'slam') d *= 0.35;
+    e.hp -= d; e.flash = 0.1;
+    this.ev.push({ t: 'hit', x: e.x, y: e.y + TYPES[e.type].h, z: e.z, d, src });
+    if (e.hp <= 0) {
+      e.dead = true; this.kills++;
+      this.ev.push({ t: 'die', x: e.x, y: e.y, z: e.z, type: e.type, src });
+      if (e.type === 'boss') { this.over = 'win'; return; }
+      if (e.type === 'injeol' || this.rnd() < 0.018) this.gems.push({ x: e.x, y: e.y + 0.7, z: e.z, v: 0, heal: 20, pull: false });
+      const xp = TYPES[e.type].xp, n = xp >= 20 ? 8 : 1;
+      for (let i = 0; i < n; i++) {
+        if (this.gems.length > 350) { this.gems[this.rnd() * 350 | 0].v += xp / n; continue; }
+        const a = this.rnd() * 6.283, q = n > 1 ? 2.5 : 0.3;
+        this.gems.push({ x: e.x + Math.cos(a) * q, y: e.y + 0.6, z: e.z + Math.sin(a) * q, v: xp / n, pull: false });
+      }
+    }
+  }
+  hitPlayer(d, x, z) {
+    const p = this.p; if (p.inv > 0 || this.over) return;
+    d *= this.diff.dmg; p.hp -= d; p.inv = 0.7; this.ev.push({ t: 'ouch', x: p.x, y: p.y, z: p.z, d });
+    const l = hyp(p.x - x, p.z - z) || 1; p.vx += (p.x - x) / l * 7; p.vz += (p.z - z) / l * 7;
+    if (p.hp <= 0) { p.hp = 0; this.over = 'lose'; }
+  }
+
+  add(type, x, z) {
+    const T = TYPES[type], m = (type === 'boss' ? 1 : 1 + this.t / 60 * 0.45) * this.diff.hp;
+    const e = { id: this.nid++, type, x, y: T.fly ? 6 : 0, z, hp: T.hp * m, max: T.hp * m, kx: 0, kz: 0, flash: 0, ph: this.rnd() * 6, born: 0, act: 3, mode: '', orb: 0 };
+    this.en.push(e); return e;
+  }
+  spawn(dt) {
+    const p = this.p, t = this.t;
+    if (!this.boss && t >= BOSS_AT) { const a = Math.atan2(-p.z, -p.x); this.boss = this.add('boss', Math.cos(a) * 18, Math.sin(a) * 18); this.ev.push({ t: 'boss' }); }
+    const at = type => {
+      for (let k = 0; k < 12; k++) { const a = this.rnd() * 6.283, d = 19 + this.rnd() * 9, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (hyp(x, z) < ARENA) return this.add(type, x, z); }
+    };
+    this.spawnAcc += dt * this.diff.spawn * (this.boss ? 1.5 : (0.9 + t * 0.017) * (this.wave ? (this.wave.k === 'crows' ? 0.9 : 0.75) : t < CALM ? 1 : 0.45));
+    while (this.spawnAcc > 1) {
+      this.spawnAcc--; if (this.en.length >= 240) continue;
+      const q = this.rnd(); at(t > 90 && q < 0.16 ? 'garae' : t > 30 && q < 0.45 ? 'song' : 'kkul');
+    }
+    // 습격이 아닐 때도 까마귀 한두 마리는 탑에 붙는다
+    if (t > this.crowAt) { at('crow'); if (t > 120) at('crow'); this.crowAt = t + 14; }
+    this.waves(dt, at); this.floodStep(dt);
+  }
+
+  waves(dt, at) {
+    const t = this.t, p = this.p;
+    if (this.boss) { this.wave = null; if (!this.flood && this.boss.hp / this.boss.max < this.bossFlood) { this.bossFlood -= 0.36; this.startFlood(10); } return; }
+    if (this.wave && t > this.wave.end) { this.wave = null; this.ev.push({ t: 'calm' }); }
+    const w = this.wave || this.plan.find(q => !q.on && t >= q.at); if (!w) return;
+    if (!w.on) { w.on = true; this.wave = w; w.beat = w.k === 'flood' ? 0 : 1.6; this.ev.push({ t: 'wave', k: w.k }); }
+    w.beat -= dt; if (w.beat > 0 || w.end - t < 5) return;
+    const n = w.n, sp = this.diff.spawn;
+    if (w.k === 'ring') {
+      const c = Math.round((15 + n * 3) * sp), a0 = this.rnd() * 6;
+      for (let i = 0; i < c; i++) { const a = a0 + i / c * 6.283, x = p.x + Math.cos(a) * 15, z = p.z + Math.sin(a) * 15; if (hyp(x, z) < ARENA) this.add('song', x, z).hold = 0.9; }
+      w.beat = 10;
+    } else if (w.k === 'wall') {
+      // 한 줄로 곧장 가로지른다. 두 번째 줄은 옆에서
+      const a = (w.a = (w.a ?? this.rnd() * 6.283) + 1.9), dx = -Math.cos(a), dz = -Math.sin(a), c = Math.round((9 + n * 1.5) * sp);
+      for (let i = 0; i < c; i++) { const o = (i - (c - 1) / 2) * 1.75, x = p.x - dx * 21 - dz * o, z = p.z - dz * 21 + dx * o; if (hyp(x, z) < ARENA) { const e = this.add('garae', x, z); e.march = 6; e.cx = dx; e.cz = dz; } }
+      w.beat = 7.5;
+    } else if (w.k === 'crows') { const c = Math.round((2 + n) * sp); for (let i = 0; i < c; i++) at('crow'); w.beat = 5.5; }
+    else if (w.k === 'elite') { const c = n >= 3 ? 2 : 1; for (let i = 0; i < c; i++) at('injeol'); w.beat = 99; }
+    else if (w.k === 'meteor') {
+      const near = this.rnd() < 0.45, a = this.rnd() * 6.283, d = near ? this.rnd() * 1.5 : 3 + this.rnd() * 13;
+      this.meteors.push({ x: p.x + (near ? p.vx * 0.9 : 0) + Math.cos(a) * d, z: p.z + (near ? p.vz * 0.9 : 0) + Math.sin(a) * d, t: 1.4 });
+      w.beat = 0.42 / sp;
+    } else { this.startFlood(w.end - t - 4); w.beat = 99; }
+  }
+  // 은하수: 4초 예고 뒤 땅이 잠긴다. 가까이에 뗏목 발판이 뜬다
+  startFlood(len) {
+    this.flood = { warn: 4, left: len, up: false };
+    const p = this.p, a0 = this.rnd() * 6.283;
+    for (let i = 0; i < 6; i++) {
+      const a = a0 + i * 1.047, d = 6.2, q = Math.min(1, (ARENA - 9) / (hyp(p.x, p.z) || 1)), x = p.x * q + Math.cos(a) * d, z = p.z * q + Math.sin(a) * d;
+      this.plats.push(this.plat(x, 2.2 + (i % 2) * 1.5, z, 1.9, { raft: true, hold: 2.4, back: 4 }));
+    }
+    this.ev.push({ t: 'floodwarn' });
+  }
+  floodStep(dt) {
+    const f = this.flood, p = this.p; if (!f) return;
+    if (!f.up) { f.warn -= dt; if (f.warn <= 0) { f.up = true; this.ev.push({ t: 'flood' }); } return; }
+    f.left -= dt; if (f.left <= 0) { this.flood = null; return; }
+    if (p.y < 0.7) this.hitPlayer(9, p.x + 0.01, p.z);
+  }
+
+  moveEnemies(dt) {
+    const p = this.p, grid = new Map(), key = (x, z) => (Math.floor(x / 2) + 100) * 1000 + Math.floor(z / 2) + 100;
+    for (const e of this.en) if (!TYPES[e.type].fly) { const k = key(e.x, e.z); let g = grid.get(k); if (!g) grid.set(k, g = []); g.push(e); }
+    for (const e of this.en) {
+      const T = TYPES[e.type]; e.born += dt; e.flash = Math.max(0, e.flash - dt); e.orb -= dt;
+      let dx = p.x - e.x, dz = p.z - e.z; const d = hyp(dx, dz) || 1; dx /= d; dz /= d;
+      let sp = T.speed;
+      if (T.fly) {
+        // 까마귀: 높이 있는 토끼를 더 빠르게 노린다
+        const ty = p.y > 3 ? p.y + 0.4 : 4.6 + Math.sin(this.t * 2 + e.ph) * 0.6, high = p.y > 3;
+        if (!high && d < 5) sp = 1; if (high) sp *= 1.05;
+        e.act -= dt;
+        if (!high && e.act < 0 && d < 9) { e.y += (p.y + 0.4 - e.y) * dt * 5; sp = 9; if (e.act < -1.3) e.act = 3.5; }
+        else e.y += (ty - e.y) * Math.min(1, dt * 1.6);
+        e.x += (dx * sp + Math.cos(e.ph + this.t) * 1.2 + e.kx) * dt; e.z += (dz * sp + Math.sin(e.ph + this.t) * 1.2 + e.kz) * dt;
+      } else {
+        if (e.type === 'boss' || e.type === 'injeol') sp = this.bigStep(e, dt, d, dx, dz, sp);
+        if (d < 0.6) sp = 0;
+        if (e.hold > 0) { e.hold -= dt; sp = 0; }
+        if (e.march > 0) { e.march -= dt; sp = 6.2; }
+        if (this.flood && this.flood.up) sp *= 0.45;
+        const go = e.mode === 'charge' || e.march > 0, mx = go ? e.cx : dx, mz = go ? e.cz : dz;
+        let sx = 0, sz = 0;
+        const gx = Math.floor(e.x / 2), gz = Math.floor(e.z / 2);
+        if (e.type !== 'boss') for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+          const g = grid.get((gx + i + 100) * 1000 + gz + j + 100); if (!g) continue;
+          for (const o of g) if (o !== e) { const ax = e.x - o.x, az = e.z - o.z, q = hyp(ax, az), w = T.r + TYPES[o.type].r; if (q < w && q > 0.001) { sx += ax / q * (w - q); sz += az / q * (w - q); } }
+        }
+        e.x += (mx * sp + sx * 7 + e.kx) * dt; e.z += (mz * sp + sz * 7 + e.kz) * dt;
+        const r = hyp(e.x, e.z); if (r > ARENA) { e.x *= ARENA / r; e.z *= ARENA / r; }
+      }
+      const dec = Math.exp(-6 * dt); e.kx *= dec; e.kz *= dec;
+      if (e.born > 0.5 && d < T.r + 0.45 && p.y < e.y + T.h - 0.15 && p.y > e.y - 1.3) this.hitPlayer(T.dmg * (e.type === 'boss' ? 1 : 1 + this.t / 600), e.x, e.z);
+    }
+    for (const r of this.rings) {
+      const r0 = r.r; r.r += dt * 13;
+      const d = hyp(p.x - r.x, p.z - r.z); if (p.y < 0.7 && d < r.r + 0.4 && d > r0 - 0.4) this.hitPlayer(r.dmg, r.x, r.z);
+    }
+    this.rings = this.rings.filter(r => r.r < r.max);
+  }
+  // 큰 적: 발 구르기(고리 충격파, 뛰어넘기)와 돌진(대장만)
+  bigStep(e, dt, d, dx, dz, sp) {
+    const boss = e.type === 'boss', angry = boss && e.hp < e.max / 2;
+    e.act -= dt;
+    if (!e.mode && e.act < 0) { e.mode = boss && this.rnd() < 0.4 ? 'aim' : 'wind'; e.act = 0.9; this.ev.push({ t: 'warn', x: e.x, z: e.z }); }
+    else if (e.mode === 'wind' && e.act < 0) {
+      const ring = () => { if (!e.dead) { this.rings.push({ x: e.x, z: e.z, r: 1, max: boss ? 30 : 14, dmg: boss ? 15 : 13 }); this.ev.push({ t: 'stomp', x: e.x, z: e.z }); } };
+      ring(); if (angry) this.later.push({ t: 0.75, f: ring });
+      e.mode = ''; e.act = boss ? (angry ? 2.2 : 3) : 4;
+    } else if (e.mode === 'aim') { e.cx = dx; e.cz = dz; if (e.act < 0) { e.mode = 'charge'; e.act = 1.2; } }
+    else if (e.mode === 'charge') { if (e.act < 0) { e.mode = ''; e.act = 2.5; } return angry ? 19 : 16; }
+    return e.mode ? 0 : sp;
+  }
+
+  nearest(x, y, z, max, skip) {
+    let b = null, bd = max;
+    for (const e of this.en) { if (e.dead || (skip && skip.includes(e.id))) continue; const d = hyp(e.x - x, (e.y + 0.6 - y) * 0.8, e.z - z); if (d < bd) { bd = d; b = e; } }
+    return b;
+  }
+  fireCarrot(a) { const p = this.p; this.carrots.push({ x: p.x, y: p.y + 1.5, z: p.z, vx: Math.cos(a) * 9, vy: 7, vz: Math.sin(a) * 9, life: 4 }); }
+  weapons(dt) {
+    const p = this.p, s = this.s, c = this.cd; this.atkNow = s.atk * (p.on ? 1 : s.airAtk);
+    c.bean -= dt * s.rate; c.beam -= dt * s.rate; c.carrot -= dt * s.rate;
+    if (c.bean <= 0) {
+      const used = []; let shot = false;
+      for (let i = 0; i < s.bean; i++) {
+        const e = this.nearest(p.x, p.y + 1, p.z, 17, used) || (used.length ? this.en.find(q => q.id === used[i % used.length]) : null); if (!e) break;
+        used.push(e.id); const T = TYPES[e.type], dx = e.x - p.x, dy = e.y + T.h * 0.5 - p.y - 1, dz = e.z - p.z, l = hyp(dx, dy, dz) || 1;
+        this.beans.push({ x: p.x, y: p.y + 1, z: p.z, vx: dx / l * 26, vy: dy / l * 26, vz: dz / l * 26, life: 0.9, dmg: 10 * this.atkNow, pierce: s.pierce, hit: [] }); shot = true;
+      }
+      c.bean = 0.62; if (shot) this.ev.push({ t: 'shoot' });
+    }
+    if (s.beam && c.beam <= 0) {
+      c.beam = 2.4; const near = this.en.filter(e => !e.dead && hyp(e.x - p.x, e.z - p.z) < 20);
+      for (let i = 0; i < s.beam && near.length; i++) {
+        const e = near.splice(this.rnd() * near.length | 0, 1)[0]; this.ev.push({ t: 'beam', x: e.x, z: e.z });
+        for (const o of this.en) if (hyp(o.x - e.x, o.z - e.z) < 1.8 + TYPES[o.type].r) this.hurt(o, 45 * this.atkNow);
+      }
+    }
+    if (s.carrot && c.carrot <= 0) { c.carrot = 2.6; for (let i = 0; i < s.carrot; i++) this.fireCarrot(this.rnd() * 6.283); }
+    if (s.pestle) {
+      this.spin += dt * 3.4 * Math.sqrt(s.rate);
+      for (const e of this.en) if (e.orb <= 0 && !e.dead && Math.abs(e.y - p.y) < 2.4) {
+        const d = hyp(e.x - p.x, e.z - p.z); if (Math.abs(d - 3) > 0.7 + TYPES[e.type].r) continue;
+        const a = Math.atan2(e.z - p.z, e.x - p.x), gap = 6.283 / s.pestle, q = ((a - this.spin) % gap + gap) % gap;
+        if (Math.min(q, gap - q) < 0.4) { e.orb = 0.35; this.hurt(e, 14 * this.atkNow); if (e.type !== 'boss' && e.type !== 'injeol') { e.kx = (e.x - p.x) / d * 6; e.kz = (e.z - p.z) / d * 6; } }
+      }
+    }
+  }
+  projectiles(dt) {
+    for (const b of this.beans) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.life -= dt;
+      for (const e of this.en) {
+        const T = TYPES[e.type]; if (e.dead || b.hit.includes(e.id) || b.y < e.y - 0.4 || b.y > e.y + T.h + 0.4 || hyp(e.x - b.x, e.z - b.z) > T.r + 0.35) continue;
+        this.hurt(e, b.dmg); b.hit.push(e.id); if (b.pierce-- <= 0) { b.life = 0; break; }
+      }
+    }
+    this.beans = this.beans.filter(b => b.life > 0);
+    for (const c of this.carrots) {
+      c.life -= dt; const e = this.nearest(c.x, c.y, c.z, 40);
+      if (e) { const dx = e.x - c.x, dy = e.y + 0.7 - c.y, dz = e.z - c.z, l = hyp(dx, dy, dz) || 1, k = Math.min(1, dt * 5); c.vx += (dx / l * 19 - c.vx) * k; c.vy += (dy / l * 19 - c.vy) * k; c.vz += (dz / l * 19 - c.vz) * k; if (l < TYPES[e.type].r + 0.8) c.life = 0; }
+      c.x += c.vx * dt; c.y = Math.max(0.3, c.y + c.vy * dt); c.z += c.vz * dt;
+      if (c.life <= 0) { this.ev.push({ t: 'boom', x: c.x, y: c.y, z: c.z }); for (const o of this.en) if (hyp(o.x - c.x, o.y + 0.6 - c.y, o.z - c.z) < 2.8 + TYPES[o.type].r) this.hurt(o, 50 * this.s.atk); }
+    }
+    this.carrots = this.carrots.filter(c => c.life > 0);
+  }
+  gemsStep(dt) {
+    const p = this.p, m = this.s.magnet; let got = 0;
+    for (const g of this.gems) {
+      const dx = p.x - g.x, dy = p.y + 0.8 - g.y, dz = p.z - g.z, d = hyp(dx, dy, dz) || 1;
+      if (d < m) g.pull = true;
+      if (g.pull) { g.v0 = Math.min(34, (g.v0 || 6) + 40 * dt); const k = Math.min(1, g.v0 * dt / d); g.x += dx * k; g.y += dy * k; g.z += dz * k; if (d < 1.1) { g.got = true; got++; this.xp += g.v; if (g.heal) { p.hp = Math.min(this.s.maxHp, p.hp + g.heal); this.ev.push({ t: 'heal', x: p.x, y: p.y, z: p.z }); } } }
+    }
+    if (got) { this.gems = this.gems.filter(g => !g.got); this.ev.push({ t: 'gem', n: got }); }
+  }
+}
