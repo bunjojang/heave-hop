@@ -17,6 +17,11 @@ export function sound(e) {
   else if (k === 'jump') tone(300, 560, 0.12, 0.13, 'triangle'); else if (k === 'jump2') tone(460, 860, 0.13, 0.13, 'triangle');
   else if (k === 'spring') tone(240, 1100, 0.28, 0.2, 'triangle');
   else if (k === 'vent') { if (gap(k, 0.3)) hiss(0.5, 0.1, 2400); }
+  else if (k === 'gust') { if (gap(k, 0.1)) hiss(0.22, 0.2, 1800); }
+  else if (k === 'laser') { if (gap(k, 0.08)) tone(1900, 900, 0.07, 0.03, 'square'); }
+  else if (k === 'hole') tone(70, 200, 0.9, 0.2, 'sawtooth');
+  else if (k === 'pair') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.4, 0.13, 'triangle', 0.25 + i * 0.08));
+  else if (k === 'revive') { tone(120, 700, 0.6, 0.35, 'triangle'); hiss(0.6, 0.4, 2000); }
   else if (k === 'wave') [294, 392, 294, 392].forEach((f, i) => tone(f, f, 0.16, 0.13, 'square', i * 0.13));
   else if (k === 'floodwarn') { [220, 185, 220, 185].forEach((f, i) => tone(f, f, 0.3, 0.14, 'sawtooth', i * 0.4)); } else if (k === 'flood') hiss(1.4, 0.35, 700);
   else if (k === 'dive') tone(900, 260, 0.16, 0.08, 'triangle');

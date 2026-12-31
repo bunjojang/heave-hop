@@ -1,8 +1,8 @@
 // 입력, 메뉴, 진행
-import { Sim, BOSS_AT, TOWER_TIME, WAVES, LEVELS, TOWERS } from './sim.js';
-import { TIERS, ALTAR_HEAL, cardById } from './cards.js';
-import { View } from './view.js';
-import { wake, mute, sound, music } from './audio.js';
+import { Sim, BOSS_AT, TOWER_TIME, WAVES, LEVELS, TOWERS } from './sim.js?v=4';
+import { TIERS, ALTAR_HEAL, cardById, pairOf, nameOf } from './cards.js?v=4';
+import { View } from './view.js?v=4';
+import { wake, mute, sound, music } from './audio.js?v=4';
 
 const $ = i => document.getElementById(i), canvas = $('game');
 let view;
@@ -20,7 +20,17 @@ function save() { try { localStorage.setItem('moonbunny-best', JSON.stringify(be
 showBest();
 
 function set(m) { mode = m; document.body.dataset.mode = m; for (const id of ['title', 'offer', 'pause', 'end']) $(id).hidden = id !== m; tap.jump = tap.slam = false; if (m !== 'play') keys = {}; }
-function start() { sim = new Sim(Date.now(), diff); tip = 0; view.reset(); view.yaw = 0; view.camY = 0; view.squash = 0; $('own').replaceChildren(); last = {}; set('play'); wake(); lock(); }
+// 휴대폰은 가로로만. 안드로이드는 전체 화면으로 바꾸며 가로로 고정하고, 안 되는 기기는 안내를 띄운다
+const tall = matchMedia('(orientation:portrait)');
+async function wide() { if (!touch) return; try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* 아이폰 등은 직접 돌리기 */ } }
+tall.addEventListener('change', () => { if (touch && tall.matches && mode === 'play') set('pause'); });
+$('rotate').onclick = wide;
+// 시점: 자동(다음 발판·가는 쪽을 따라감) / 직접
+function camMode(v) { view.auto = v === 'auto'; view.handsOff = v === 'hand' && touch; document.querySelectorAll('.cam button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
+const camNow = () => best.cam || (touch ? 'auto' : 'hand');
+document.querySelectorAll('.cam button').forEach(b => { b.onclick = () => { best.cam = b.dataset.v; save(); camMode(best.cam); }; });
+
+function start() { sim = new Sim(Date.now(), diff); tip = 0; view.reset(); camMode(camNow()); wide(); view.yaw = 0; view.camY = 0; view.squash = 0; $('own').replaceChildren(); last = {}; set('play'); wake(); lock(); }
 function lock() { if (touch || !canvas.requestPointerLock) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* 끌어서 돌리기로 */ } }
 function resume() { set('play'); wake(); lock(); }
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && mode === 'play') set('pause'); });
@@ -28,7 +38,7 @@ document.addEventListener('pointerlockchange', () => { const was = locked; locke
 function offer() {
   set('offer'); wait = 0.45;
   const H = ['7m', '16m', '27m'];
-  $('cards').replaceChildren(...sim.offer.map((c, i) => { const d = document.createElement('li'); d.className = 't' + i; const a = (t, s, k) => { const e = document.createElement(t); e.textContent = s; if (k) e.className = k; d.append(e); }; a('span', `${TIERS[i]} · 높이 ${H[i]}`, 'h'); a('b', c.name); a('p', c.text); a('small', ALTAR_HEAL[i] ? `제단에 닿으면 체력 +${ALTAR_HEAL[i]}` : '체력 회복 없음'); return d; }));
+  $('cards').replaceChildren(...sim.offer.map((c, i) => { const d = document.createElement('li'); d.className = 't' + i; const a = (t, s, k) => { const e = document.createElement(t); e.textContent = s; if (k) e.className = k; d.append(e); }; a('span', `${TIERS[i]} · 높이 ${H[i]}`, 'h'); a('b', c.name); a('p', c.text); a('small', ALTAR_HEAL[i] ? `제단에 닿으면 체력 +${ALTAR_HEAL[i]}` : '체력 회복 없음'); const q = pairOf(c.id, sim.owned); if (q) { const o = q.a === c.id ? q.b : q.a, on = sim.owned[o]; a('span', on ? `짝 완성! ${q.name}: ${q.text}` : `짝: ${nameOf(o)}`, on ? 'pair on' : 'pair'); } return d; }));
 }
 function go() { if (mode !== 'offer' || wait > 0) return; sim.raiseTower(); sim.p.inv = Math.max(sim.p.inv, 1); resume(); }
 function finish() {
@@ -68,7 +78,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // 터치: 왼쪽은 조이스틱, 오른쪽은 끌어서 회전. 버튼을 누른 채 끌어도 회전한다
 const pad = $('pad');
-const isTouch = () => { if (!touch) { touch = true; document.body.classList.add('touch'); } };
+const isTouch = () => { if (!touch) { touch = true; document.body.classList.add('touch'); camMode(camNow()); } };
 addEventListener('touchstart', isTouch, { passive: true, capture: true }); if (matchMedia('(pointer:coarse)').matches) isTouch();
 pad.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || mode !== 'play') return; e.preventDefault(); pad.setPointerCapture(e.pointerId); const b = e.target.id;
@@ -100,7 +110,7 @@ function got(e) {
   const o = $('own'); o.replaceChildren(...Object.entries(sim.owned).map(([id, n]) => { const li = document.createElement('li'), c = cardById[id]; li.className = 't' + (c ? c.tier : 2); li.textContent = (c ? c.name : '떡 한 접시') + (n > 1 ? ' ×' + n : ''); return li; }));
   say(`${e.card.name}: ${e.card.text}`, e.auto ? '시간이 다 되어 은 카드를 받았다' : '');
 }
-const TIP2 = { spiral: '', sway: '비행접시가 크게 오간다', blink: '하늘색 조각은 번갈아 사라진다', spring: '초록 버섯을 밟으면 높이 튄다' };
+const TIP2 = { spiral: '', sway: '비행접시가 크게 오간다', blink: '하늘색 조각은 번갈아 사라진다', spring: '초록 버섯을 밟으면 높이 튄다', ice: '발판이 미끄럽다. 미리 멈추기', lift: '발판이 오르내린다. 올라올 때 타기', spin: '탑 전체가 천천히 돈다' };
 let sayT = 0; function say(a, b = '') { $('sayA').textContent = a; $('sayB').textContent = b; $('say').classList.add('on'); sayT = 3.4; }
 const TIPS = [[1, '콩알탄은 저절로 나갑니다. 움직이고 뛰는 것만 생각하세요'], [7, '공중에서 한 번 더 점프한 뒤 쿵! 높이 뛸수록 셉니다'], [16, '김이 새는 분출구에 서 있으면 9m까지 솟아오릅니다']]; let tip = 0;
 
@@ -112,17 +122,17 @@ function frame(now) {
     let sdt = dt; if (stop > 0) { stop -= dt; sdt = dt * 0.06; }
     const kx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), ix = kx + stick.x, iy = ky + stick.y, a = view.yaw;
     if (keys.ArrowLeft) turn(-dt * 2.4, 0, 1); if (keys.ArrowRight) turn(dt * 2.4, 0, 1);
-    const inp = { mx: Math.cos(a) * ix - Math.sin(a) * iy, mz: -Math.sin(a) * ix - Math.cos(a) * iy, jump: tap.jump, slam: tap.slam, held: !!keys.Space || jumpHeld }; tap.jump = tap.slam = false;
+    view.steer = ix; const inp = { mx: Math.cos(a) * ix - Math.sin(a) * iy, mz: -Math.sin(a) * ix - Math.cos(a) * iy, jump: tap.jump, slam: tap.slam, held: !!keys.Space || jumpHeld }; tap.jump = tap.slam = false;
     const n = Math.ceil(sdt / 0.0175) || 1; for (let i = 0; i < n; i++) { sim.step(sdt / n, inp); inp.jump = inp.slam = false; }
     if (tip < TIPS.length && sim.t > TIPS[tip][0]) say(TIPS[tip++][1]);
     if (sim.offer) offer(); else if (sim.over) { wait = 0.8; finish(); }
   }
-  for (const e of sim.ev) { view.event(e); sound(e); if (e.t === 'slam' && e.h > 5) stop = Math.min(0.1, 0.03 + e.h * 0.003); if (e.t === 'ouch') { sim.lastOuch = true; $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); } if (e.t === 'card') got(e); if (e.t === 'wave') say(WAVES[e.k].name, WAVES[e.k].hint); if (e.t === 'calm') say('숨 고르기', '별조각을 줍고 자리를 잡기'); if (e.t === 'floodwarn' && sim.boss) say('은하수 밀물', '땅이 잠긴다! 발판으로'); if (e.t === 'tower') say(TOWERS[e.kind], TIP2[e.kind]); if (e.t === 'boss') say('절구 대왕이 나타났다', '자동 무기는 35%만 통한다. 높은 데서 머리로 떨어지기'); if (e.t === 'land' || e.t === 'slam') sim.lastOuch = sim.lastOuch && sim.p.inv > 0.5; }
+  for (const e of sim.ev) { view.event(e); sound(e); if (e.t === 'slam' && e.h > 5) stop = Math.min(0.1, 0.03 + e.h * 0.003); if (e.t === 'ouch') { sim.lastOuch = true; $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); } if (e.t === 'card') got(e); if (e.t === 'pair') say(`짝 완성: ${e.pair.name}`, e.pair.text); if (e.t === 'wave') say(WAVES[e.k].name, WAVES[e.k].hint); if (e.t === 'calm') say('숨 고르기', '별조각을 줍고 자리를 잡기'); if (e.t === 'floodwarn' && sim.boss) say('은하수 밀물', '땅이 잠긴다! 발판으로'); if (e.t === 'tower') say(TOWERS[e.kind], TIP2[e.kind]); if (e.t === 'boss') say('절구 대왕이 나타났다', '자동 무기는 35%만 통한다. 높은 데서 머리로 떨어지기'); if (e.t === 'land' || e.t === 'slam') sim.lastOuch = sim.lastOuch && sim.p.inv > 0.5; }
   sim.ev.length = 0;
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on');
   if (mode === 'play') music(!!sim.boss || sim.en.length > 70);
   if (mode !== 'title') hud();
   view.frame(mode === 'play' && stop > 0 ? dt * 0.3 : dt, sim, mode);
 }
-$('load').hidden = true; set('title'); requestAnimationFrame(frame);
+camMode(camNow()); $('load').hidden = true; set('title'); requestAnimationFrame(frame);
 window.moon = { get sim() { return sim; }, view, start, go, get mode() { return mode; } };

@@ -89,11 +89,18 @@ const rock = (top, side, dark, craters = 5) => {
 };
 const saucer = () => { const q = [[lathe([[0, -0.55], [0.35, -0.5], [0.95, -0.22], [1, -0.12], [0.94, 0], [0, 0]], 28), '#aeb9d4'], [new THREE.CircleGeometry(0.9, 28).rotateX(-Math.PI / 2), '#e6ecfa', [0, 0.006, 0], [0, 0, 0], true], [new THREE.RingGeometry(0.5, 0.58, 28).rotateX(-Math.PI / 2), '#58c4e8', [0, 0.012, 0], [0, 0, 0], true]]; for (let i = 0; i < 10; i++) { const a = i * 0.628; q.push([blob(0.055, 0.05, 0.055, 1, 8), i % 2 ? '#ff5f7a' : '#ffe14d', [Math.cos(a) * 0.96, -0.17, Math.sin(a) * 0.96], [0, 0, 0], true]); } return q; };
 const shroom = () => { const q = [[lathe([[0, -0.75], [0.3, -0.72], [0.24, -0.3], [0.3, -0.25], [0.95, -0.28], [1, -0.18], [0.9, -0.04], [0, 0]], 26), '#46d6a0']]; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = Math.sqrt((i + 0.5) / 9) * 0.78; q.push([blob(0.1, 0.02, 0.1, 1, 10), '#e4fff0', [Math.cos(a) * r, -0.01 - r * 0.03, Math.sin(a) * r], [0, 0, 0], true]); } return q; };
+export const crescentParts = () => { const s = new THREE.Shape(); s.absarc(0, 0, 0.85, -1.9, 1.9, false); s.absarc(0.42, 0, 0.72, 1.55, -1.55, true); const g = new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 10 }); g.rotateX(Math.PI / 2); return [[g, '#ffe98a']]; };
+export const mineParts = () => [[blob(0.42, 0.3, 0.42), '#ffffff', [0, 0.28, 0]], [blob(0.14, 0.08, 0.14), '#ff4d5e', [0, 0.56, 0], [0, 0, 0], true]];
+export const droneParts = () => [[blob(0.3, 0.26, 0.34, 0.55), '#59e0c0', [0, 0, 0]], [blob(0.13, 0.13, 0.07), '#ffffff', [0, 0, 0.35], [0, 0, 0], true], ...[-1, 1].map(s => [blob(0.32, 0.04, 0.22, 0.3), '#ffd23f', [s * 0.62, 0, 0]])];
+export const holeParts = () => [[blob(1, 0.75, 1), '#120a2a', [0, 0, 0]], [new THREE.TorusGeometry(1.7, 0.16, 8, 32), '#a45cff', [0, 0, 0], [1.4, 0, 0], true], [new THREE.TorusGeometry(2.5, 0.08, 8, 36), '#5fd0ff', [0, 0, 0], [1.7, 0, 0], true]];
 export const SLAB = {
   siru: () => rock('#8fa2dc', '#56649c', '#6c7dbb'),
   rainbow: () => rock('#fff3c9', '#d0a95c', '#e6cd8a'),
   sway: saucer, spring: shroom,
   blink: () => slab(['#9ff0ff', '#4fb9e8', '#d8fbff'], 12, ['#ffffff']),
+  ice: () => rock('#f2feff', '#7cc4ea', '#bfeaff', 3),
+  lift: () => rock('#ffd9a0', '#b06a3c', '#eab36e', 3),
+  spin: () => rock('#e9c9ff', '#8450b8', '#c79ae8', 4),
   raft: () => rock('#effcff', '#8fd0f0', '#c0e8f8'),
   altar0: () => slab(['#e8eef0', '#a9b7bd', '#d3dde0'], 10, ['#ffffff']),
   altar1: () => slab(['#ffd766', '#d99a2b', '#ffe9a6'], 10, ['#fff3c4']),

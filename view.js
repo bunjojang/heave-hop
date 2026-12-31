@@ -1,6 +1,6 @@
 // 화면: three.js 장면, 카메라, 효과, 겹쳐 그리는 글자
-import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js';
-import { TYPES, ARENA, MIN_SLAM, slamDamage, slamRadius } from './sim.js';
+import { THREE, blob, lathe, merge, toon, ink, solid, rabbit, ENEMY, SLAB, tree, lander, crescentParts, mineParts, droneParts, holeParts, meteorParts, carrotParts, pestleParts, gemParts, healParts } from './models.js?v=4';
+import { TYPES, ARENA, MIN_SLAM, slamRadius } from './sim.js?v=4';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D = new THREE.Object3D(), COL = new THREE.Color(), lerp = (a, b, k) => a + (b - a) * k;
 export const TIER_COLOR = ['#c9d9e0', '#ffc933', '#ff7fa8'];
@@ -67,7 +67,7 @@ export class View {
     const s = this.scene;
     this.rab = rabbit(); this.rab.root.rotation.order = 'YXZ'; s.add(this.rab.root);
     this.pool = {}; for (const k in ENEMY) this.pool[k] = new Pool(s, ENEMY[k](), k === 'boss' ? 1 : k === 'injeol' ? 12 : k === 'crow' ? 60 : 260, k === 'boss' ? 0.1 : 0.05);
-    this.gem = new Pool(s, gemParts(), 420, 0.04); this.healP = new Pool(s, healParts(), 30, 0.04); this.carrot = new Pool(s, carrotParts(), 60, 0.035); this.met = new Pool(s, meteorParts(), 30, 0.06); this.pest = new Pool(s, pestleParts(), 10, 0.04);
+    this.gem = new Pool(s, gemParts(), 420, 0.04); this.healP = new Pool(s, healParts(), 30, 0.04); this.carrot = new Pool(s, carrotParts(), 60, 0.035); this.moon = new Pool(s, crescentParts(), 40, 0.05); this.mine = new Pool(s, mineParts(), 16, 0.04); this.drone = new Pool(s, droneParts(), 4, 0.04); this.holeP = new Pool(s, holeParts(), 6, 0.04); this.met = new Pool(s, meteorParts(), 30, 0.06); this.pest = new Pool(s, pestleParts(), 10, 0.04);
     this.bean = new Pool(s, [[blob(0.17, 0.17, 0.17, 1, 9), '#6b3f2a']], 160, 0.05); this.puff = new Pool(s, [[blob(1, 1, 1, 1, 8), '#eceffa']], 260, 0);
     const flat = (geo, col, op) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide })); geo.rotateX(-Math.PI / 2); return m; };
     this.flat = flat;
@@ -84,9 +84,13 @@ export class View {
 
   dust(x, y, z, n, sp, size = 0.4, up = 2) { for (let i = 0; i < n && this.puffs.length < 250; i++) { const a = i / n * 6.283 + Math.random() * 0.5; this.puffs.push({ x, y: y + 0.2, z, vx: Math.cos(a) * sp * (0.7 + Math.random() * 0.5), vy: up * Math.random(), vz: Math.sin(a) * sp * (0.7 + Math.random() * 0.5), t: 0, l: 0.35 + Math.random() * 0.3, s: size * (0.7 + Math.random() * 0.6) }); } }
   ring(x, y, z, r, col, l = 0.35, op = 0.85) { const m = this.flat(new THREE.RingGeometry(0.72, 1, 48), col, op); m.position.set(x, y + 0.07, z); this.scene.add(m); this.fx.push({ m, t: 0, l, f: k => { m.scale.setScalar(Math.max(0.01, r * (1 - (1 - k) ** 3))); m.material.opacity = op * (1 - k); } }); }
+  dronePos(sim, i) { const a = this.time * 1.4 + i * 2.1, p = sim.p; return { x: p.x + Math.cos(a) * 1.5, y: p.y + 3 + Math.sin(this.time * 3 + i) * 0.15, z: p.z + Math.sin(a) * 1.5 }; }
   shout(e, s, c) { this.nums = this.nums.filter(n => !n.shout); this.nums.push({ x: e.x - 0.9, y: e.y + 2, z: e.z, s, big: 23, c, t: 0, l: 0.55, shout: true }); }
   event(e) {
     if (e.t === 'slam') { this.ring(e.x, e.y, e.z, e.r, '#fffbe8', 0.4, 1); this.ring(e.x, e.y, e.z, e.r * 0.75, '#ff8a5c', 0.3); this.dust(e.x, e.y, e.z, Math.min(26, 8 + e.h * 1.2 | 0), e.r * 3.4, 0.28 + e.h * 0.016, 3 + e.h * 0.2); this.shake = Math.min(1.1, 0.16 + e.h * 0.045); this.squash = 1; if (e.h >= 5) this.nums.push({ x: e.x, y: e.y + 2.4, z: e.z, s: '쿵!', big: Math.min(84, 30 + e.h * 2.2), c: '#fff7df', t: 0, l: 0.8 }); }
+    else if (e.t === 'gust') { this.ring(e.x, e.y, e.z, e.r, '#d8fbff', 0.3, 0.9); this.dust(e.x, e.y, e.z, 8, e.r * 2, 0.3, 1); }
+    else if (e.t === 'laser') { const q = this.dronePos(this.sim, e.i), a = V(q.x, q.y, q.z), b = V(e.x, e.y, e.z), L = a.distanceTo(b), m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, L, 6), new THREE.MeshBasicMaterial({ color: '#7dffe0', transparent: true })); m.position.copy(a).lerp(b, 0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.sub(a).normalize()); this.scene.add(m); this.fx.push({ m, t: 0, l: 0.14, f: k => { m.material.opacity = 1 - k; } }); }
+    else if (e.t === 'revive') { this.event({ t: 'slam', x: e.x, y: e.y, z: e.z, r: e.r, h: e.h }); this.nums.push({ x: e.x, y: e.y + 3, z: e.z, s: '영~차!!', big: 64, c: '#ffdf6b', t: 0, l: 1.3 }); }
     else if (e.t === 'meteor') { this.ring(e.x, 0, e.z, 3.4, '#ff8a3c', 0.35); this.dust(e.x, 0, e.z, 14, 8, 0.55, 6); const d = Math.hypot(e.x - this.cam.position.x, e.z - this.cam.position.z); this.shake = Math.max(this.shake, d < 22 ? 0.35 : 0.1); }
     else if (e.t === 'after') { this.ring(e.x, e.y, e.z, e.r, '#ffd35c', 0.4); this.shake = Math.max(this.shake, 0.15); }
     else if (e.t === 'land') { this.squash = 0.5; this.dust(e.x, e.y, e.z, 4, 2.5, 0.2, 0.6); }
@@ -104,10 +108,18 @@ export class View {
   }
 
   frame(dt, sim, mode) {
-    const p = sim.p, T = this.time += dt;
+    const p = sim.p, T = this.time += dt; this.sim = sim;
     // 탑을 오를 때 손대지 않으면 카메라가 탑 바깥에서 안쪽을 보게 돈다
     this.manual += dt;
-    if (mode === 'play' && sim.tower && this.manual > 1.4) {
+    if (mode === 'play' && this.auto) {
+      // 자동 시점: 탑에서는 다음에 밟을 단을, 평소에는 가는 쪽을 앞에 둔다. 손으로 돌리면 1.2초 양보
+      if (this.manual > 1.2) {
+        const n = sim.nextStep(); let want = null, sp = 2.6;
+        if (n) { const dx = n.x - p.x, dz = n.z - p.z; if (Math.hypot(dx, dz) > 1.2) want = Math.atan2(-dx, -dz); this.pitch = lerp(this.pitch, 0.36, Math.min(1, dt * 1.5)); }
+        else { this.yaw -= (this.steer || 0) * 1.5 * dt; this.pitch = lerp(this.pitch, 0.5, Math.min(1, dt)); }
+        if (want !== null) { let q = want - this.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); this.yaw += q * Math.min(1, dt * sp); }
+      }
+    } else if (mode === 'play' && !this.handsOff && sim.tower && this.manual > 1.4) {
       const dx = sim.tower.x - p.x, dz = sim.tower.z - p.z, d = Math.hypot(dx, dz);
       if (d > 3 && d < 13 && p.y > 0.5) { let q = Math.atan2(-dx, -dz) - this.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); this.yaw += q * Math.min(1, dt * 1.5); this.pitch = lerp(this.pitch, 0.3, Math.min(1, dt)); }
     }
@@ -150,11 +162,11 @@ export class View {
     for (const o of sim.plats) {
       seen.add(o.id); let m = this.plm.get(o.id);
       if (!m) {
-        const al = sim.tower && o.tower ? sim.tower.altars.findIndex(a => a.x === o.x && a.y === o.y) : -1, G = this.slabG[al >= 0 ? 'altar' + al : o.spring ? 'spring' : o.blink ? 'blink' : o.sway > 2 ? 'sway' : o.raft ? 'raft' : o.tower ? 'rainbow' : 'siru'];
+        const al = o.altar ? o.altar - 1 : -1, G = this.slabG[al >= 0 ? 'altar' + al : o.spring ? 'spring' : o.ice ? 'ice' : o.lift ? 'lift' : o.tower && sim.tower && sim.tower.spin ? 'spin' : o.blink ? 'blink' : o.sway > 2 ? 'sway' : o.raft ? 'raft' : o.tower ? 'rainbow' : 'siru'];
         m = new THREE.Group(); m.a = new THREE.Mesh(G[0], toon({ transparent: true })); m.b = new THREE.Mesh(G[1], ink(0.05, { transparent: true })); m.add(m.a, m.b); m.k = o.tower ? 0 : 1; m.wait = o.tower ? o.y * 0.02 : 0; this.scene.add(m); this.plm.set(o.id, m);
       }
       m.wait -= dt; m.k = lerp(m.k, o.gone || m.wait > 0 ? 0 : 1, Math.min(1, dt * 9)); m.visible = m.k > 0.03;
-      const w = o.stand / o.hold, sh = w > 0.45 ? (w - 0.45) * 0.22 : 0;
+      const w = o.stand / (o.hold * sim.s.hold), sh = w > 0.45 ? (w - 0.45) * 0.22 : 0;
       m.position.set(o.x + Math.sin(this.time * 60) * sh, o.y - (1 - m.k) * 3 - (p.plat === o ? 0.05 : 0), o.z + Math.cos(this.time * 53) * sh); m.scale.set(o.r * m.k, m.k, o.r * m.k);
       m.a.material.color.setRGB(1, 1 - w * 0.45, 1 - w * 0.5);
       // 토끼를 가리는 발판은 비치게
@@ -169,7 +181,7 @@ export class View {
     const sh = (x, y, z, r) => { if (n < 330) { D.position.set(x, y + 0.04, z); D.rotation.set(0, 0, 0); D.scale.set(r, 1, r); D.updateMatrix(); this.shadows.setMatrixAt(n++, D.matrix); } };
     for (const k in this.pool) this.pool[k].start(); this.warn.visible = false;
     for (const e of sim.en) {
-      const ry = e.mode === 'charge' ? Math.atan2(e.cx, e.cz) : Math.atan2(p.x - e.x, p.z - e.z), b = Math.min(1, e.born * 2.5), g = e.flash > 0 ? 3 : 1, a = T * (e.type === 'song' ? 11 : 8) + e.ph, hop = Math.abs(Math.sin(a)), sq = 1 + (hop - 0.5) * 0.22;
+      const ry = e.mode === 'charge' ? Math.atan2(e.cx, e.cz) : Math.atan2(p.x - e.x, p.z - e.z), b = Math.min(1, e.born * 2.5), g = e.flash > 0 ? 3 : e.slow > 0 ? 0.62 : 1, a = T * (e.slow > 0 ? 0.5 : 1) * (e.type === 'song' ? 11 : 8) + e.ph, hop = Math.abs(Math.sin(a)), sq = 1 + (hop - 0.5) * 0.22;
       if (e.type === 'crow') this.pool.crow.put(e.x, e.y + Math.sin(a) * 0.15, e.z, ry, b, b * (1 + Math.sin(a * 2) * 0.35), b, g);
       else if (e.type === 'boss' || e.type === 'injeol') {
         const boss = e.type === 'boss', k = e.mode === 'wind' ? 1 - Math.max(0, e.act) / 0.9 : 0, st = Math.sin(T * 5 + e.ph) * (e.mode ? 0 : 0.05), y = k * (boss ? 1.6 : 1.1);
@@ -185,7 +197,11 @@ export class View {
     this.pest.start(); for (let i = 0; i < sim.s.pestle; i++) { const a = sim.spin + i / sim.s.pestle * 6.283; this.pest.put(p.x + Math.cos(a) * 3, p.y + 0.9, p.z + Math.sin(a) * 3, -a, 1, 1, 1, 1, 0.5); } this.pest.end();
     this.shadows.count = n; this.shadows.instanceMatrix.needsUpdate = true;
     this.ringM.forEach((m, i) => { const r = sim.rings[i]; m.visible = !!r; if (r) { m.position.set(r.x, 0.3, r.z); m.scale.set(r.r, 10, r.r); } });
-    this.metM.forEach((g, i) => { const m = sim.meteors[i]; g.visible = !!m; if (m) { g.position.set(m.x, 0.06, m.z); g.scale.setScalar(2.7); g.a.scale.setScalar(1 - m.t / 1.4); } });
+    this.metM.forEach((g, i) => { const m = sim.meteors[i]; g.visible = !!m; if (m && m.mine) g.visible = false; if (m) { g.position.set(m.x, 0.06, m.z); g.scale.setScalar(2.7); g.a.scale.setScalar(1 - m.t / 1.4); } });
+    this.moon.start(); for (const m of sim.moons) this.moon.put(m.x, m.y, m.z, T * 16, 1.25); this.moon.end();
+    this.mine.start(); for (const m of sim.mines) this.mine.put(m.x, m.y, m.z, 0, 1 + Math.sin(T * 9) * 0.07); this.mine.end();
+    this.drone.start(); for (let i = 0; i < sim.s.drone; i++) { const q = this.dronePos(sim, i); this.drone.put(q.x, q.y, q.z, T * 1.5 + i); } this.drone.end();
+    this.holeP.start(); for (const h of sim.holes) { const k = Math.min(1, (2.5 - h.t) * 4, h.t * 5); this.holeP.put(h.x, 1.3, h.z, T * 5, k * 1.15); } this.holeP.end();
     this.met.start(); for (const m of sim.meteors) this.met.put(m.x + m.t * 9, m.t * 34 + 0.5, m.z - m.t * 5, m.t * 2, 1.1, 1.1, 1.1, 1, 0, -0.25); this.met.end();
     this.ventM.forEach((g, i) => { const v = sim.vents[i]; g.visible = !!v; if (!v) return; g.position.set(v.x + (v.soon ? Math.sin(T * 70) * 0.05 : 0), 0, v.z); g.hole.material.color.set(v.up ? '#c8fff2' : v.soon ? (Math.sin(T * 20) > 0 ? '#5fe8cf' : '#2f8f9a') : '#2a3160');
       if (v.up) this.puffs.length < 240 && this.puffs.push({ x: v.x + (Math.random() - 0.5) * 1.6, y: 0.3, z: v.z + (Math.random() - 0.5) * 1.6, vx: 0, vy: 15 + Math.random() * 7, vz: 0, t: 0, l: 0.55, s: 0.7 + Math.random() * 0.5 }); else if (v.soon && Math.random() < 0.3) this.puffs.push({ x: v.x, y: 0.2, z: v.z, vx: Math.random() - 0.5, vy: 2, vz: Math.random() - 0.5, t: 0, l: 0.5, s: 0.35 }); });
@@ -204,7 +220,7 @@ export class View {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const put = (s, x, y, px, col, a = 1) => { g.globalAlpha = a; g.font = `${px}px Jua, sans-serif`; g.lineWidth = Math.max(3, px * 0.2); g.strokeStyle = '#191a30'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
     for (const n of this.nums) { n.t += dt; const k = n.t / n.l, q = this.proj(n.x, n.y + k * 1.1, n.z); if (!q.back) put(n.s, q.x, q.y, n.big * (k < 0.15 ? 0.6 + k * 4 : 1.2 - 0.2 * k), n.c, k > 0.6 ? (1 - k) / 0.4 : 1); } this.nums = this.nums.filter(n => n.t < n.l);
-    if (this.fall && mode === 'play') { const q = this.proj(sim.p.x, sim.p.y + 2.5, sim.p.z); put(`${Math.round(slamDamage(this.fall.h, sim.s))}`, q.x + 46, q.y + 16, Math.min(34, 17 + this.fall.h * 0.7), '#ffdf6b'); }
+    if (this.fall && mode === 'play') { const q = this.proj(sim.p.x, sim.p.y + 2.5, sim.p.z); put(`${Math.round(sim.slamNow(this.fall.h))}`, q.x + 46, q.y + 16, Math.min(34, 17 + this.fall.h * 0.7), '#ffdf6b'); }
     if (sim.tower) sim.tower.altars.forEach((a, i) => {
       const q = this.proj(a.x, a.y + 3, a.z), m = 60; let x = q.x, y = q.y; if (q.back) { x = W - x; y = H * 0.9; }
       const off = q.back || x < m || x > W - m || y < 96 || y > H - 60; x = Math.max(m, Math.min(W - m, x)); y = Math.max(96 + i * 0, Math.min(H - 60, y));
